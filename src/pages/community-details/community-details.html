@@ -1,0 +1,67 @@
+<ion-header no-border class="overlay-header">
+  <ion-navbar transparent></ion-navbar>
+</ion-header>
+
+<ion-content class="detail-page" fullscreen>
+  <div *ngIf="!community && !notFound" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>
+  <empty-state *ngIf="notFound" icon="alert" title="Community not found" text="It may have been removed."></empty-state>
+
+  <ng-container *ngIf="community">
+    <sport-cover [sport]="community.sport" [height]="220"></sport-cover>
+    <div class="sheet">
+      <div class="d-tag">{{ emoji }} {{ community.sport | uppercase }}<span *ngIf="community.isPrivate"> · PRIVATE</span></div>
+      <h1 class="d-title">{{ community.name }}</h1>
+      <div class="d-meta"><ion-icon name="pin"></ion-icon> {{ community.area }} · {{ (community.memberIds || []).length }} members<span *ngIf="community.schedule"> · {{ community.schedule }}</span></div>
+      <p class="d-desc">{{ community.description }}</p>
+
+      <button ion-button block round class="btn-primary" [class.btn-soft]="isMember || isPending" (click)="toggle()" [disabled]="busy">
+        <ion-spinner name="crescent" *ngIf="busy"></ion-spinner><span *ngIf="!busy">{{ btnText }}</span>
+      </button>
+
+      <div class="cta-row" *ngIf="isMember">
+        <button ion-button round outline small class="btn-outline grow" (click)="newPost()"><ion-icon name="create" start></ion-icon> Post</button>
+        <button ion-button round outline small class="btn-outline grow" (click)="hostGame()"><ion-icon name="calendar" start></ion-icon> Host game</button>
+      </div>
+
+      <div class="card" *ngIf="isOwner && pending.length">
+        <h4><ion-icon name="person-add"></ion-icon> Join requests ({{ pending.length }})</h4>
+        <div class="req-row" *ngFor="let u of pending">
+          <pa-avatar [name]="u.name" [photo]="u.photoURL" [size]="36"></pa-avatar>
+          <span class="grow">{{ u.name }}</span>
+          <button ion-button small round class="btn-small" (click)="approve(u)">Approve</button>
+          <button ion-button small round outline color="danger" (click)="decline(u)">Decline</button>
+        </div>
+      </div>
+
+      <div class="locked" *ngIf="locked">
+        <ion-icon name="lock"></ion-icon>
+        <p>This is a private community. Request access to see its posts, games and members.</p>
+      </div>
+
+      <ng-container *ngIf="!locked">
+        <ion-segment [(ngModel)]="segment" class="pa-segment">
+          <ion-segment-button value="posts">Posts</ion-segment-button>
+          <ion-segment-button value="games">Games</ion-segment-button>
+          <ion-segment-button value="members">Members</ion-segment-button>
+        </ion-segment>
+
+        <div *ngIf="segment === 'posts'">
+          <post-card *ngFor="let p of posts" [post]="p" (openGame)="openGame($event)"></post-card>
+          <empty-state *ngIf="!posts.length" icon="chatbubbles" title="No posts yet" text="Be the first to post."></empty-state>
+        </div>
+        <div *ngIf="segment === 'games'">
+          <game-card *ngFor="let g of games" [game]="g" (open)="openGame($event)"></game-card>
+          <empty-state *ngIf="!games.length" icon="calendar" title="No games scheduled" text="Host one for this community."></empty-state>
+        </div>
+        <div *ngIf="segment === 'members'">
+          <div class="list-card" *ngFor="let m of members" (click)="openPlayer(m.uid)" tappable>
+            <pa-avatar [name]="m.name" [photo]="m.photoURL" [size]="44"></pa-avatar>
+            <div class="lc-main"><div class="lc-title">{{ m.name }} <small *ngIf="m.uid === community.ownerId" class="owner">Organiser</small></div>
+              <div class="lc-sub">{{ m.area }} · {{ m.level }}</div></div>
+          </div>
+        </div>
+      </ng-container>
+    </div>
+    <div class="nav-clearance"></div>
+  </ng-container>
+</ion-content>

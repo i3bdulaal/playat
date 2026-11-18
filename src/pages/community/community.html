@@ -1,0 +1,79 @@
+<ion-header no-border class="tab-header">
+  <ion-toolbar transparent>
+    <ion-title class="big-title">Community</ion-title>
+    <ion-buttons end>
+      <button ion-button icon-only class="round-fab" (click)="newCommunity()"><ion-icon name="add"></ion-icon></button>
+    </ion-buttons>
+  </ion-toolbar>
+  <ion-toolbar transparent class="seg-bar">
+    <ion-segment [(ngModel)]="segment" class="pa-segment">
+      <ion-segment-button value="feed">Feed</ion-segment-button>
+      <ion-segment-button value="communities">Communities</ion-segment-button>
+    </ion-segment>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="tab-page">
+  <!-- FEED -->
+  <div *ngIf="segment === 'feed'">
+    <div class="composer" (click)="newPost()" tappable>
+      <pa-avatar [name]="me?.name" [photo]="me?.photoURL" [size]="38"></pa-avatar>
+      <span>Share a game moment…</span>
+      <ion-icon name="image"></ion-icon>
+    </div>
+    <div class="chip-row">
+      <button class="pa-chip" [class.active]="feedMode === 'following'" (click)="feedMode = 'following'">Following</button>
+      <button class="pa-chip" [class.active]="feedMode === 'everyone'" (click)="feedMode = 'everyone'">Everyone</button>
+    </div>
+    <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>
+    <post-card *ngFor="let p of feed" [post]="p" (openGame)="openGame($event)" (openAuthor)="openAuthor($event)"
+      (openCommunity)="openCommunityOfPost($event)"></post-card>
+    <empty-state *ngIf="!loading && !feed.length" icon="chatbubbles" title="Nothing here yet"
+      text="Follow players, join communities or switch to Everyone."></empty-state>
+  </div>
+
+  <!-- COMMUNITIES -->
+  <div *ngIf="segment === 'communities'">
+    <ng-container *ngIf="recommended.length">
+      <div class="sec-head"><h3>Recommended Communities</h3></div>
+      <p class="sub-note"><ion-icon name="sparkles"></ion-icon> Simulated AI matches based on your sports, level, area &amp; availability</p>
+      <div class="hscroll">
+        <div class="match-card" *ngFor="let r of recommended" (click)="openCommunity(r.c)" tappable>
+          <div class="mc-cover" [ngClass]="'sc-' + r.c.sport.toLowerCase()">
+            <span class="mc-badge">{{ r.m.score }}% match</span>
+            <span class="mc-emoji">{{ emoji(r.c.sport) }}</span>
+            <h4>{{ r.c.name }}</h4>
+          </div>
+          <div class="mc-body">
+            <div class="mc-why">WHY THIS MATCH?</div>
+            <p>{{ r.m.reasons }}</p>
+            <button ion-button small round class="btn-small" (click)="join(r.c, $event)">{{ r.c.isPrivate ? 'Request access' : 'Join' }}</button>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+
+    <div class="sec-head"><h3>Discover communities</h3></div>
+    <ion-searchbar [(ngModel)]="query" placeholder="Search communities…" debounce="200" class="inline-search"></ion-searchbar>
+    <div class="chip-row scroll">
+      <button class="pa-chip" [class.active]="!sport" (click)="sport = ''">All sports</button>
+      <button class="pa-chip" *ngFor="let s of sports" [class.active]="sport === s.key" (click)="sport = s.key">{{ s.emoji }} {{ s.key }}</button>
+    </div>
+    <div class="chip-row scroll">
+      <button class="pa-chip" [class.active]="!area" (click)="area = ''">All Bahrain</button>
+      <button class="pa-chip" *ngFor="let a of areas" [class.active]="area === a.name" (click)="area = a.name">{{ a.name }}</button>
+    </div>
+    <div class="count">{{ filtered.length }} communities</div>
+    <div class="list-card" *ngFor="let c of filtered" (click)="openCommunity(c)" tappable>
+      <div class="lc-emoji">{{ emoji(c.sport) }}</div>
+      <div class="lc-main">
+        <div class="lc-title">{{ c.name }} <ion-icon name="lock" *ngIf="c.isPrivate" class="lock"></ion-icon></div>
+        <div class="lc-sub">{{ c.area }} · {{ (c.memberIds || []).length }} members</div>
+      </div>
+      <button ion-button small round [outline]="isMember(c) || isPending(c)" class="btn-small" (click)="join(c, $event)">
+        {{ isMember(c) ? 'Joined' : isPending(c) ? 'Requested' : (c.isPrivate ? 'Request access' : 'Join') }}</button>
+    </div>
+    <empty-state *ngIf="!filtered.length" icon="people" title="No communities" text="Start one with the + button."></empty-state>
+  </div>
+  <div class="nav-clearance"></div>
+</ion-content>

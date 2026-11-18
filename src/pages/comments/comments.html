@@ -1,0 +1,23 @@
+<ion-header no-border>
+  <ion-toolbar transparent>
+    <ion-title>Comments</ion-title>
+    <ion-buttons end><button ion-button clear (click)="close()">Close</button></ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="tab-page">
+  <div class="cm-post"><b>{{ post.authorName }}</b> {{ post.text }}</div>
+  <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>
+  <div class="cm-row" *ngFor="let c of comments">
+    <pa-avatar [name]="c.authorName" [photo]="c.authorPhoto" [size]="34"></pa-avatar>
+    <div class="cm-bubble"><b>{{ c.authorName }}</b> <small>{{ ago(c) }}</small><p>{{ c.text }}</p></div>
+  </div>
+  <empty-state *ngIf="!loading && !comments.length" icon="chatbubbles" title="No comments yet" text="Start the conversation."></empty-state>
+</ion-content>
+
+<ion-footer>
+  <form class="cm-input" (ngSubmit)="send()">
+    <ion-input name="text" [(ngModel)]="text" placeholder="Add a comment…" maxlength="300"></ion-input>
+    <button ion-button round small type="submit" class="btn-small" [disabled]="!text.trim() || busy"><ion-icon name="send"></ion-icon></button>
+  </form>
+</ion-footer>

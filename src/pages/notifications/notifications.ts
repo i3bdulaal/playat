@@ -1,0 +1,43 @@
+import { Component, OnDestroy } from '@angular/core';
+import { NavController } from 'ionic-angular';
+import { Subscription } from 'rxjs/Subscription';
+import { AuthProvider } from '../../providers/auth';
+import { DataProvider } from '../../providers/data';
+import { UiProvider } from '../../providers/ui';
+import { AppNotification } from '../../models/models';
+import { timeAgo } from '../../providers/utils';
+import { GameDetailsPage } from '../game-details/game-details';
+import { CommunityDetailsPage } from '../community-details/community-details';
+import { PlayerProfilePage } from '../player-profile/player-profile';
+
+const ICONS: { [k: string]: string } = {
+  join: 'person-add', leave: 'exit', follow: 'person-add', like: 'heart', comment: 'chatbubbles', community: 'people', info: 'information-circle'
+};
+
+@Component({ selector: 'page-notifications', templateUrl: 'notifications.html' })
+export class NotificationsPage implements OnDestroy {
+  items: AppNotification[] = [];
+  loading = true;
+  private sub: Subscription;
+
+  constructor(private nav: NavController, private auth: AuthProvider, private data: DataProvider, private ui: UiProvider) {
+    this.sub = this.data.watchNotifications(this.auth.uid).subscribe(
+      n => { this.items = n; this.loading = false; },
+      e => { this.loading = false; this.ui.toast(AuthProvider.message(e), 'error'); });
+  }
+  ngOnDestroy() { if (this.sub) { this.sub.unsubscribe(); } }
+
+  get unread() { return this.items.filter(i => !i.read).length; }
+  icon(n: AppNotification) { return ICONS[n.type] || 'notifications'; }
+  ago(n: AppNotification) { return n.createdAt ? timeAgo(n.createdAt) : 'now'; }
+
+  markAll() { this.data.markAllRead(this.auth.uid, this.items).catch(() => { }); }
+
+  open(n: AppNotification) {
+    this.data.markAllRead(this.auth.uid, [n]).catch(() => { });
+    if (!n.link) { return; }
+    if (n.link.page === 'game') { this.nav.push(GameDetailsPage, { id: n.link.id }); }
+    else if (n.link.page === 'community') { this.nav.push(CommunityDetailsPage, { id: n.link.id }); }
+    else if (n.link.page === 'player') { this.nav.push(PlayerProfilePage, { uid: n.link.id }); }
+  }
+}

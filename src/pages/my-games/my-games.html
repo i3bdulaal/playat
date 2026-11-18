@@ -1,0 +1,23 @@
+<ion-header no-border class="tab-header">
+  <ion-navbar transparent>
+    <ion-title class="big-title">My Games</ion-title>
+  </ion-navbar>
+  <ion-toolbar transparent class="seg-bar">
+    <ion-segment [(ngModel)]="segment" class="pa-segment">
+      <ion-segment-button value="upcoming">Upcoming</ion-segment-button>
+      <ion-segment-button value="hosting">Hosting</ion-segment-button>
+      <ion-segment-button value="past">Past</ion-segment-button>
+    </ion-segment>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="tab-page">
+  <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>
+  <game-card *ngFor="let g of list" [game]="g" [status]="status(g)" (open)="open(g)"></game-card>
+  <empty-state *ngIf="!loading && !list.length" icon="calendar"
+    [title]="segment === 'hosting' ? 'You are not hosting anything' : segment === 'past' ? 'No past games' : 'No upcoming games'"
+    [text]="segment === 'past' ? 'Games you played will show up here.' : 'Join one from Discover or host your own.'">
+    <button ion-button round small class="btn-small" *ngIf="segment !== 'past'" (click)="host()">Host a game</button>
+  </empty-state>
+  <div class="nav-clearance"></div>
+</ion-content>

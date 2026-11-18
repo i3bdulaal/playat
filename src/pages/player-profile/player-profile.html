@@ -1,0 +1,24 @@
+<ion-header no-border class="tab-header">
+  <ion-navbar transparent><ion-title>Player</ion-title></ion-navbar>
+</ion-header>
+
+<ion-content class="tab-page">
+  <div *ngIf="!user && !notFound" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>
+  <empty-state *ngIf="notFound" icon="person" title="Player not found" text="This account may have been removed."></empty-state>
+
+  <ng-container *ngIf="user">
+    <profile-card [user]="user" [gamesCount]="games.length">
+      <button ion-button small round class="btn-small" [outline]="following" (click)="toggleFollow()" [disabled]="busy">
+        {{ following ? 'Following' : 'Follow' }}</button>
+    </profile-card>
+
+    <div class="sec-head"><h3>Upcoming games</h3></div>
+    <game-card *ngFor="let g of upcoming" [game]="g" (open)="openGame($event)"></game-card>
+    <empty-state *ngIf="!upcoming.length" icon="calendar" title="No upcoming games" text=""></empty-state>
+
+    <div class="sec-head"><h3>Posts ({{ posts.length }})</h3></div>
+    <post-card *ngFor="let p of posts" [post]="p" (openGame)="openGame($event)" (openCommunity)="openCommunity($event)"></post-card>
+    <empty-state *ngIf="!posts.length" icon="images" title="No posts yet" text=""></empty-state>
+  </ng-container>
+  <div class="nav-clearance"></div>
+</ion-content>

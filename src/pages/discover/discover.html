@@ -1,0 +1,97 @@
+<ion-header no-border class="tab-header">
+  <ion-toolbar transparent>
+    <ion-title class="big-title">Discover</ion-title>
+  </ion-toolbar>
+  <ion-toolbar transparent class="seg-bar">
+    <ion-segment [(ngModel)]="segment" (ionChange)="segmentChanged()" class="pa-segment">
+      <ion-segment-button value="games">Games</ion-segment-button>
+      <ion-segment-button value="players">Players</ion-segment-button>
+      <ion-segment-button value="communities">Communities</ion-segment-button>
+      <ion-segment-button value="venues">Venues</ion-segment-button>
+    </ion-segment>
+  </ion-toolbar>
+  <ion-toolbar transparent class="search-bar">
+    <ion-searchbar [(ngModel)]="query" [placeholder]="'Search ' + segment + '…'" [showCancelButton]="false" debounce="200"></ion-searchbar>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content class="tab-page">
+  <div class="filters">
+    <div class="f-label">SPORT</div>
+    <div class="chip-row scroll">
+      <button class="pa-chip" [class.active]="!sport" (click)="setSport('')">All</button>
+      <button class="pa-chip" *ngFor="let s of sports" [class.active]="sport === s.key" (click)="setSport(s.key)">{{ s.emoji }} {{ s.key }}</button>
+    </div>
+    <ng-container *ngIf="segment === 'games' || segment === 'players' || segment === 'communities'">
+      <div class="f-label">SKILL</div>
+      <div class="chip-row scroll">
+        <button class="pa-chip" [class.active]="!level" (click)="setLevel('')">Any</button>
+        <button class="pa-chip" *ngFor="let l of levels" [class.active]="level === l" (click)="setLevel(l)">{{ l }}</button>
+      </div>
+    </ng-container>
+    <div class="f-label">LOCATION</div>
+    <div class="chip-row scroll">
+      <button class="pa-chip" [class.active]="!area" (click)="setArea('')">All Bahrain</button>
+      <button class="pa-chip" *ngFor="let a of areas" [class.active]="area === a.name" (click)="setArea(a.name)">{{ a.name }}</button>
+    </div>
+    <div class="chip-row" *ngIf="venueFilter && segment === 'games'">
+      <button class="pa-chip active" (click)="clearVenue()"><ion-icon name="pin"></ion-icon> {{ venueFilter }} <ion-icon name="close"></ion-icon></button>
+    </div>
+  </div>
+
+  <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>
+
+  <!-- GAMES -->
+  <div *ngIf="segment === 'games'">
+    <div class="count">{{ fGames.length }} game{{ fGames.length === 1 ? '' : 's' }} found</div>
+    <game-card *ngFor="let g of fGames" [game]="g" (open)="openGame($event)"></game-card>
+    <empty-state *ngIf="!loading && !fGames.length" icon="search" title="No games match" text="Try different filters or host your own game."></empty-state>
+  </div>
+
+  <!-- PLAYERS -->
+  <div *ngIf="segment === 'players'">
+    <div class="count">{{ fPlayers.length }} player{{ fPlayers.length === 1 ? '' : 's' }} found</div>
+    <div class="list-card" *ngFor="let p of fPlayers" (click)="openPlayer(p)" tappable>
+      <pa-avatar [name]="p.name" [photo]="p.photoURL" [size]="52"></pa-avatar>
+      <div class="lc-main">
+        <div class="lc-title">{{ p.name }}</div>
+        <div class="lc-sub">{{ p.area }} · {{ p.level }}</div>
+        <div class="lc-sub small">{{ (p.sports || []).join(' · ') }}<span *ngIf="p.rating"> · ★ {{ p.rating }}</span></div>
+      </div>
+      <button ion-button small round [outline]="isFollowing(p)" class="btn-small" (click)="toggleFollow(p, $event)">
+        {{ isFollowing(p) ? 'Following' : 'Follow' }}</button>
+    </div>
+    <empty-state *ngIf="!fPlayers.length" icon="people" title="No players found" text="Try different filters."></empty-state>
+  </div>
+
+  <!-- COMMUNITIES -->
+  <div *ngIf="segment === 'communities'">
+    <div class="count">{{ fCommunities.length }} communities</div>
+    <div class="list-card" *ngFor="let c of fCommunities" (click)="openCommunity(c)" tappable>
+      <div class="lc-emoji">{{ emoji(c.sport) }}</div>
+      <div class="lc-main">
+        <div class="lc-title">{{ c.name }} <ion-icon name="lock" *ngIf="c.isPrivate" class="lock"></ion-icon></div>
+        <div class="lc-sub">{{ c.area }} · {{ (c.memberIds || []).length }} members</div>
+      </div>
+      <button ion-button small round [outline]="isMember(c) || isPending(c)" class="btn-small" (click)="joinCommunity(c, $event)">
+        {{ isMember(c) ? 'Joined' : isPending(c) ? 'Requested' : (c.isPrivate ? 'Request access' : 'Join') }}</button>
+    </div>
+    <empty-state *ngIf="!fCommunities.length" icon="people" title="No communities" text="Start one from the + button."></empty-state>
+  </div>
+
+  <!-- VENUES -->
+  <div *ngIf="segment === 'venues'">
+    <div class="count">{{ fVenues.length }} venues</div>
+    <div class="list-card" *ngFor="let v of fVenues">
+      <div class="lc-emoji">{{ emoji(v.sport) }}</div>
+      <div class="lc-main">
+        <div class="lc-title">{{ v.name }}</div>
+        <div class="lc-sub">{{ v.area }} · {{ v.sport }}</div>
+      </div>
+      <button ion-button small round outline class="btn-small" (click)="viewVenue(v)">View games</button>
+    </div>
+    <empty-state *ngIf="!fVenues.length" icon="pin" title="No venues" text="Venues will appear here."></empty-state>
+  </div>
+
+  <div class="nav-clearance"></div>
+</ion-content>

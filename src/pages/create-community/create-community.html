@@ -1,0 +1,47 @@
+<ion-header no-border class="tab-header">
+  <ion-navbar transparent><ion-title></ion-title></ion-navbar>
+</ion-header>
+
+<ion-content class="form-page" padding-horizontal>
+  <div class="form-title"><small>New community</small><h1>Your community</h1></div>
+
+  <label class="pa-label">NAME</label>
+  <div class="pa-field" [class.invalid]="submitted && name.trim().length < 3">
+    <ion-input type="text" [(ngModel)]="name" placeholder="Manama Night Ballers" maxlength="50"></ion-input>
+  </div>
+  <div class="pa-error" *ngIf="submitted && name.trim().length < 3">Give your community a name (3+ characters).</div>
+
+  <label class="pa-label">DESCRIPTION</label>
+  <div class="pa-field area">
+    <ion-textarea [(ngModel)]="description" rows="3" maxlength="300" placeholder="What is this crew about?"></ion-textarea>
+  </div>
+
+  <label class="pa-label">SPORT</label>
+  <div class="sport-grid">
+    <button class="sport-tile" *ngFor="let s of sports" [class.active]="sport === s.key" (click)="sport = s.key"><span>{{ s.emoji }}</span>{{ s.key }}</button>
+  </div>
+
+  <label class="pa-label">LOCATION</label>
+  <div class="chip-row scroll">
+    <button class="pa-chip" *ngFor="let a of areas" [class.active]="area === a.name" (click)="area = a.name">{{ a.name }}</button>
+  </div>
+
+  <label class="pa-label">SKILL LEVEL</label>
+  <div class="chip-row">
+    <button class="pa-chip" *ngFor="let l of levels" [class.active]="level === l" (click)="level = l">{{ l }}</button>
+  </div>
+
+  <label class="pa-label">WHEN DO YOU PLAY? (OPTIONAL)</label>
+  <div class="pa-field"><ion-input type="text" [(ngModel)]="schedule" placeholder="Weeknights, Fri evenings…" maxlength="40"></ion-input></div>
+
+  <label class="pa-label">PRIVACY</label>
+  <div class="privacy-grid">
+    <button class="privacy" [class.active]="!isPrivate" (click)="isPrivate = false"><ion-icon name="globe"></ion-icon><b>Public</b><span>Anyone can join</span></button>
+    <button class="privacy" [class.active]="isPrivate" (click)="isPrivate = true"><ion-icon name="lock"></ion-icon><b>Private</b><span>Approval required</span></button>
+  </div>
+
+  <button ion-button block round class="btn-primary mt" (click)="create()" [disabled]="busy">
+    <ion-spinner name="crescent" *ngIf="busy"></ion-spinner><span *ngIf="!busy">Create community</span>
+  </button>
+  <div class="nav-clearance"></div>
+</ion-content>

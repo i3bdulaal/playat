@@ -1,0 +1,72 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isSeed(id) { return id.matches('seed_.*'); }   // demo data helper - remove for production
+
+    // ---------- users ----------
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && (request.auth.uid == uid || isSeed(uid));
+      // owner can edit everything; anyone can only bump followersCount by +/-1 (follow / unfollow)
+      allow update: if signedIn() && (
+        request.auth.uid == uid ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount']) &&
+         math.abs(request.resource.data.followersCount - resource.data.followersCount) == 1)
+      );
+      allow delete: if false;
+
+      match /notifications/{nid} {
+        allow read, update, delete: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn();
+      }
+    }
+
+    // ---------- games ----------
+    match /games/{gid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && (request.resource.data.hostId == request.auth.uid || isSeed(request.resource.data.hostId));
+      allow delete: if signedIn() && resource.data.hostId == request.auth.uid;
+      // host edits anything; other players may only join/leave themselves (playerIds + players)
+      allow update: if signedIn() && (
+        resource.data.hostId == request.auth.uid ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playerIds', 'players'])
+      );
+    }
+
+    // ---------- communities ----------
+    match /communities/{cid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && (request.resource.data.ownerId == request.auth.uid || isSeed(request.resource.data.ownerId));
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+      allow update: if signedIn() && (
+        resource.data.ownerId == request.auth.uid ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'pendingIds'])
+      );
+    }
+
+    // ---------- posts ----------
+    match /posts/{pid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && (request.resource.data.authorId == request.auth.uid || isSeed(request.resource.data.authorId));
+      allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+      allow update: if signedIn() && (
+        resource.data.authorId == request.auth.uid ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'commentsCount'])
+      );
+
+      match /comments/{cmid} {
+        allow read: if signedIn();
+        allow create: if signedIn() && request.resource.data.authorId == request.auth.uid;
+        allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
+      }
+    }
+
+    // ---------- venues ----------
+    match /venues/{vid} {
+      allow read: if signedIn();
+      allow create: if signedIn();   // demo data; restrict to admins in production
+    }
+  }
+}

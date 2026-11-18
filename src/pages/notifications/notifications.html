@@ -1,0 +1,22 @@
+<ion-header no-border class="tab-header">
+  <ion-navbar transparent>
+    <ion-title class="big-title">Notifications</ion-title>
+    <ion-buttons end>
+      <button ion-button clear small color="primary" [disabled]="!unread" (click)="markAll()">Mark all read</button>
+    </ion-buttons>
+  </ion-navbar>
+</ion-header>
+
+<ion-content class="tab-page">
+  <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>
+  <div class="list-card" *ngFor="let n of items" [class.unread]="!n.read" (click)="open(n)" tappable>
+    <div class="lc-icon"><ion-icon [name]="icon(n)"></ion-icon></div>
+    <div class="lc-main">
+      <div class="lc-title normal">{{ n.text }}</div>
+      <div class="lc-sub small">{{ ago(n) }}</div>
+    </div>
+    <span class="unread-dot" *ngIf="!n.read"></span>
+  </div>
+  <empty-state *ngIf="!loading && !items.length" icon="notifications-off" title="All caught up"
+    text="You'll be notified when players join your games, follow you or comment."></empty-state>
+</ion-content>

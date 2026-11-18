@@ -1,0 +1,7 @@
+<ion-tabs #tabs tabsPlacement="bottom" class="floating-tabs" (ionChange)="onChange($event)">
+  <ion-tab [root]="home" tabTitle="Home" tabIcon="home"></ion-tab>
+  <ion-tab [root]="discover" tabTitle="Discover" tabIcon="compass"></ion-tab>
+  <ion-tab tabIcon="add" (ionSelect)="create()" tabsHideOnSubPages="false" class="tab-create"></ion-tab>
+  <ion-tab [root]="community" tabTitle="Community" tabIcon="people"></ion-tab>
+  <ion-tab [root]="profile" tabTitle="Profile" tabIcon="person"></ion-tab>
+</ion-tabs>

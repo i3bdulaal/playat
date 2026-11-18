@@ -1,0 +1,38 @@
+<ion-content class="auth-page" padding>
+  <div class="auth-hero">
+    <div class="auth-logo"><ion-icon name="football"></ion-icon></div>
+    <h1>Play<span>AT</span></h1>
+    <p>Find. Match. <b>Play.</b></p>
+  </div>
+
+  <form [formGroup]="form" (ngSubmit)="login()" novalidate class="auth-card">
+    <h2>Welcome back</h2>
+    <p class="auth-sub">Log in to join games near you.</p>
+
+    <label class="pa-label">Email</label>
+    <div class="pa-field" [class.invalid]="submitted && form.controls.email.invalid">
+      <ion-icon name="mail"></ion-icon>
+      <ion-input type="email" formControlName="email" placeholder="you@example.com" autocomplete="email"></ion-input>
+    </div>
+    <div class="pa-error" *ngIf="submitted && form.controls.email.invalid">Enter a valid email address.</div>
+
+    <label class="pa-label">Password</label>
+    <div class="pa-field" [class.invalid]="submitted && form.controls.password.invalid">
+      <ion-icon name="lock"></ion-icon>
+      <ion-input [type]="showPass ? 'text' : 'password'" formControlName="password" placeholder="••••••••" autocomplete="current-password"></ion-input>
+      <button type="button" class="pa-eye" (click)="showPass = !showPass">
+        <ion-icon [name]="showPass ? 'eye-off' : 'eye'"></ion-icon>
+      </button>
+    </div>
+    <div class="pa-error" *ngIf="submitted && form.controls.password.invalid">Password must be at least 6 characters.</div>
+
+    <div class="auth-forgot"><a (click)="forgot()">Forgot password?</a></div>
+
+    <button ion-button block round class="btn-primary" type="submit" [disabled]="busy">
+      <ion-spinner name="crescent" *ngIf="busy"></ion-spinner>
+      <span *ngIf="!busy">Log in</span>
+    </button>
+  </form>
+
+  <p class="auth-switch">New to PlayAT? <a (click)="register()">Create an account</a></p>
+</ion-content>

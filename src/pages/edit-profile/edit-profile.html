@@ -1,0 +1,38 @@
+<ion-header no-border class="tab-header">
+  <ion-navbar transparent>
+    <ion-title>Edit profile</ion-title>
+    <ion-buttons end><button ion-button clear (click)="save()" [disabled]="busy">Save</button></ion-buttons>
+  </ion-navbar>
+</ion-header>
+
+<ion-content class="form-page" padding-horizontal>
+  <label class="pa-label">NAME</label>
+  <div class="pa-field" [class.invalid]="submitted && name.trim().length < 2">
+    <ion-input type="text" [(ngModel)]="name" maxlength="40"></ion-input>
+  </div>
+
+  <label class="pa-label">USERNAME</label>
+  <div class="pa-field"><span class="at">@</span><ion-input type="text" [(ngModel)]="handle" maxlength="24" autocapitalize="off"></ion-input></div>
+
+  <label class="pa-label">BIO</label>
+  <div class="pa-field area"><ion-textarea [(ngModel)]="bio" rows="3" maxlength="160" placeholder="Tell players about yourself"></ion-textarea></div>
+
+  <label class="pa-label">AREA</label>
+  <div class="chip-row scroll">
+    <button class="pa-chip" *ngFor="let a of areas" [class.active]="area === a.name" (click)="area = a.name">{{ a.name }}</button>
+  </div>
+
+  <label class="pa-label">SKILL LEVEL</label>
+  <div class="chip-row">
+    <button class="pa-chip" *ngFor="let l of levels" [class.active]="level === l" (click)="level = l">{{ l }}</button>
+  </div>
+
+  <label class="pa-label">FAVORITE SPORTS</label>
+  <div class="chip-row wrap">
+    <button class="pa-chip" *ngFor="let s of sports" [class.active]="selected.indexOf(s.key) > -1" (click)="toggle(s.key)">{{ s.emoji }} {{ s.key }}</button>
+  </div>
+
+  <button ion-button block round class="btn-primary mt" (click)="save()" [disabled]="busy">
+    <ion-spinner name="crescent" *ngIf="busy"></ion-spinner><span *ngIf="!busy">Save changes</span>
+  </button>
+</ion-content>

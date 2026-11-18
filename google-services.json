@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "173103088744",
+    "project_id": "playat-pro",
+    "storage_bucket": "playat-pro.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:173103088744:android:e5027b2b2df5be3c1627dd",
+        "android_client_info": {
+          "package_name": "com.i3.playat"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBbLS3-nAFiL6Qo2fZ9_zHF5WykFesNncw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

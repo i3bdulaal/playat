@@ -1,0 +1,49 @@
+// Ionic 3 Variables and Theming
+// http://ionicframework.com/docs/v3/theming/
+
+$font-path: "../assets/fonts";
+$app-direction: ltr;
+
+$font-family-ios-base: -apple-system, "SF Pro Text", "Helvetica Neue", Roboto, "Segoe UI", sans-serif;
+$font-family-md-base: $font-family-ios-base;
+$font-family-wp-base: $font-family-ios-base;
+
+@import "ionic.globals";
+
+// PlayAT palette
+$pa-bg: #f3f5ee;
+$pa-card: #fcfcf8;
+$pa-fg: #25322a;
+$pa-muted: #7d877b;
+$pa-border: #e3e7dc;
+$pa-primary: #ff6a00;
+$pa-soft: #fff0e3;
+$pa-soft-fg: #b24a00;
+$pa-forest: #3b5b45;
+$pa-sage: #d8dfd0;
+
+$colors: (
+  primary:    $pa-primary,
+  secondary:  $pa-forest,
+  danger:     #e0452c,
+  light:      #f4f5ee,
+  dark:       $pa-fg
+);
+
+// ionic-mode specific
+$toolbar-ios-background: transparent;
+$toolbar-ios-border-color: transparent;
+$tabbar-ios-background: transparent;
+$tabbar-ios-border-color: transparent;
+$tabbar-ios-tab-text-color-active: $pa-primary;
+$tabbar-ios-tab-icon-color-active: $pa-primary;
+$tabbar-ios-tab-text-color: $pa-muted;
+$tabbar-ios-tab-icon-color: $pa-muted;
+$content-ios-background-color: $pa-bg;
+$list-ios-background-color: transparent;
+$item-ios-background-color: transparent;
+
+@import "ionic.theme.default";
+@import "ionic.ionicons";
+@import "roboto";
+@import "noto-sans";

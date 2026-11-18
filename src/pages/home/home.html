@@ -1,0 +1,69 @@
+<ion-content class="tab-page">
+  <div class="home-top">
+    <div class="ht-user" (click)="goProfile()" tappable>
+      <pa-avatar [name]="me?.name" [photo]="me?.photoURL" [size]="46"></pa-avatar>
+      <div>
+        <div class="ht-hey">Hey, {{ firstName }}</div>
+        <div class="ht-sub">Ready to play today? 👋</div>
+      </div>
+    </div>
+    <button class="round-btn" (click)="openNotifications()" aria-label="Notifications">
+      <ion-icon name="notifications"></ion-icon>
+      <span class="dot" *ngIf="unread > 0"></span>
+    </button>
+  </div>
+
+  <h1 class="hero-title">Find. Match.<br><span>Play.</span></h1>
+
+  <div class="search-pill" (click)="goDiscover()" tappable>
+    <ion-icon name="search"></ion-icon><span>Search games in Bahrain</span>
+  </div>
+
+  <div class="chip-row scroll">
+    <button class="pa-chip" *ngFor="let s of sports" (click)="goDiscover(s.key)">{{ s.emoji }} {{ s.key }}</button>
+  </div>
+
+  <div class="forest-banner" (click)="openMyGames()" tappable>
+    <div class="fb-icon"><ion-icon name="calendar"></ion-icon></div>
+    <div class="fb-text">
+      <b>My Games</b>
+      <span *ngIf="myUpcoming.length">{{ myUpcoming.length }} upcoming · next: {{ nextGame.title }}</span>
+      <span *ngIf="!myUpcoming.length">No upcoming games yet</span>
+    </div>
+    <ion-icon name="arrow-forward" class="fb-arrow"></ion-icon>
+  </div>
+
+  <div class="sec-head"><h3>Recommended for you</h3><a (click)="goDiscover()">See all</a></div>
+  <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>
+  <div class="hscroll" *ngIf="recommended.length">
+    <div class="rec-card" *ngFor="let g of recommended" (click)="openGame(g)" tappable>
+      <sport-cover [sport]="g.sport" [height]="230"></sport-cover>
+      <div class="rc-tag">{{ g.sport }} · {{ g.level }}</div>
+      <div class="rc-price">{{ price(g) }}</div>
+      <div class="rc-info">
+        <h4>{{ g.title }}</h4>
+        <p><ion-icon name="pin"></ion-icon> {{ g.venue }}</p>
+        <div class="rc-foot">
+          <div class="avatar-stack">
+            <pa-avatar *ngFor="let p of g.players | slice:0:3" [name]="p.name" [photo]="p.photoURL" [size]="24"></pa-avatar>
+          </div>
+          <span>{{ when(g) }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <empty-state *ngIf="!loading && !recommended.length" icon="football" title="No games to recommend"
+    text="Be the first to host one — tap the + button."></empty-state>
+
+  <div class="sec-head"><h3>Upcoming games</h3><a (click)="openMyGames()">My Games</a></div>
+  <game-card *ngFor="let g of myUpcoming | slice:0:3" [game]="g" (open)="openGame($event)"></game-card>
+  <empty-state *ngIf="!loading && !myUpcoming.length" icon="calendar" title="Nothing booked"
+    text="Join a game from Discover and it will show up here."></empty-state>
+
+  <div class="sec-head"><h3>{{ feedIsFollowing ? 'From players you follow' : 'Latest from the community' }}</h3><a (click)="goCommunity()">Open feed</a></div>
+  <post-card *ngFor="let p of feed" [post]="p" (openGame)="openGame($event)" (openAuthor)="openAuthor($event)"
+    (openCommunity)="openCommunity($event)"></post-card>
+  <empty-state *ngIf="!feed.length" icon="chatbubbles" title="No posts yet" text="Share a moment from the + button."></empty-state>
+
+  <div class="nav-clearance"></div>
+</ion-content>

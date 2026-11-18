@@ -1,0 +1,71 @@
+<ion-header no-border>
+  <ion-navbar transparent>
+    <ion-title></ion-title>
+  </ion-navbar>
+</ion-header>
+
+<ion-content class="auth-page" padding>
+  <div class="auth-hero small">
+    <h1>Create account</h1>
+    <p>Join Bahrain's sports community.</p>
+  </div>
+
+  <form [formGroup]="form" (ngSubmit)="register()" novalidate class="auth-card">
+    <label class="pa-label">Full name</label>
+    <div class="pa-field" [class.invalid]="submitted && form.controls.name.invalid">
+      <ion-icon name="person"></ion-icon>
+      <ion-input type="text" formControlName="name" placeholder="Ali Hasan"></ion-input>
+    </div>
+    <div class="pa-error" *ngIf="submitted && form.controls.name.invalid">Please enter your name.</div>
+
+    <label class="pa-label">Email</label>
+    <div class="pa-field" [class.invalid]="submitted && form.controls.email.invalid">
+      <ion-icon name="mail"></ion-icon>
+      <ion-input type="email" formControlName="email" placeholder="you@example.com"></ion-input>
+    </div>
+    <div class="pa-error" *ngIf="submitted && form.controls.email.invalid">Enter a valid email address.</div>
+
+    <label class="pa-label">Password</label>
+    <div class="pa-field" [class.invalid]="submitted && form.controls.password.invalid">
+      <ion-icon name="lock"></ion-icon>
+      <ion-input [type]="showPass ? 'text' : 'password'" formControlName="password" placeholder="Min. 6 characters"></ion-input>
+      <button type="button" class="pa-eye" (click)="showPass = !showPass">
+        <ion-icon [name]="showPass ? 'eye-off' : 'eye'"></ion-icon>
+      </button>
+    </div>
+    <div class="pa-error" *ngIf="submitted && form.controls.password.invalid">Password must be at least 6 characters.</div>
+
+    <label class="pa-label">Confirm password</label>
+    <div class="pa-field" [class.invalid]="submitted && (form.controls.confirm.invalid || form.errors?.mismatch)">
+      <ion-icon name="lock"></ion-icon>
+      <ion-input [type]="showPass ? 'text' : 'password'" formControlName="confirm" placeholder="Repeat password"></ion-input>
+    </div>
+    <div class="pa-error" *ngIf="submitted && form.errors?.mismatch">Passwords do not match.</div>
+
+    <label class="pa-label">Your area</label>
+    <div class="pa-field">
+      <ion-icon name="pin"></ion-icon>
+      <ion-select formControlName="area" interface="action-sheet" cancelText="Cancel">
+        <ion-option *ngFor="let a of areas" [value]="a.name">{{ a.name }}</ion-option>
+      </ion-select>
+    </div>
+
+    <label class="pa-label">Skill level</label>
+    <div class="chip-row wrap">
+      <button type="button" class="pa-chip" *ngFor="let l of levels" [class.active]="level === l" (click)="level = l">{{ l }}</button>
+    </div>
+
+    <label class="pa-label">Sports you play</label>
+    <div class="chip-row wrap">
+      <button type="button" class="pa-chip" *ngFor="let s of sports" [class.active]="selected.indexOf(s.key) > -1" (click)="toggleSport(s.key)">
+        {{ s.emoji }} {{ s.key }}</button>
+    </div>
+
+    <button ion-button block round class="btn-primary mt" type="submit" [disabled]="busy">
+      <ion-spinner name="crescent" *ngIf="busy"></ion-spinner>
+      <span *ngIf="!busy">Create account</span>
+    </button>
+  </form>
+
+  <p class="auth-switch">Already have an account? <a (click)="back()">Log in</a></p>
+</ion-content>

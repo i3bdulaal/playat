@@ -1,0 +1,55 @@
+<ion-header no-border class="tab-header">
+  <ion-navbar transparent>
+    <ion-title>New post</ion-title>
+    <ion-buttons end>
+      <button ion-button class="btn-small" round small [disabled]="!canPost || busy" (click)="post()">Post</button>
+    </ion-buttons>
+  </ion-navbar>
+</ion-header>
+
+<ion-content class="form-page" padding-horizontal>
+  <ion-segment [(ngModel)]="mode" class="pa-segment">
+    <ion-segment-button value="photo"><ion-icon name="image"></ion-icon> Photo</ion-segment-button>
+    <ion-segment-button value="game"><ion-icon name="football"></ion-icon> Share a game</ion-segment-button>
+  </ion-segment>
+
+  <div class="pa-field area mt">
+    <ion-textarea [(ngModel)]="text" rows="5" maxlength="500" placeholder="Share a game moment…"></ion-textarea>
+  </div>
+  <div class="char-count">{{ text.length }}/500</div>
+
+  <div *ngIf="mode === 'photo'">
+    <input #file type="file" accept="image/*" hidden (change)="pick($event)">
+    <div class="photo-drop" *ngIf="!preview" (click)="file.click()" tappable>
+      <ion-icon name="camera"></ion-icon><span>Add a photo</span>
+    </div>
+    <div class="photo-preview" *ngIf="preview">
+      <img [src]="preview">
+      <button class="round-btn" (click)="removePhoto()"><ion-icon name="close"></ion-icon></button>
+    </div>
+  </div>
+
+  <div *ngIf="mode === 'game'">
+    <label class="pa-label">CHOOSE A GAME</label>
+    <div class="pa-field">
+      <ion-icon name="calendar"></ion-icon>
+      <ion-select [(ngModel)]="gameId" interface="action-sheet" cancelText="Cancel" placeholder="Pick one of your games">
+        <ion-option *ngFor="let g of myGames" [value]="g.id">{{ label(g) }}</ion-option>
+      </ion-select>
+    </div>
+    <p class="hint" *ngIf="!myGames.length">You haven't joined or hosted a game yet.</p>
+  </div>
+
+  <label class="pa-label">POST TO</label>
+  <div class="pa-field">
+    <ion-icon name="people"></ion-icon>
+    <ion-select [(ngModel)]="communityId" interface="action-sheet" cancelText="Cancel">
+      <ion-option value="">My followers</ion-option>
+      <ion-option *ngFor="let c of myCommunities" [value]="c.id">{{ c.name }}</ion-option>
+    </ion-select>
+  </div>
+
+  <button ion-button block round class="btn-primary mt" [disabled]="!canPost || busy" (click)="post()">
+    <ion-spinner name="crescent" *ngIf="busy"></ion-spinner><span *ngIf="!busy">Post</span>
+  </button>
+</ion-content>

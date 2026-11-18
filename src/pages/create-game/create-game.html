@@ -1,0 +1,84 @@
+<ion-header no-border class="tab-header">
+  <ion-navbar transparent>
+    <ion-title></ion-title>
+  </ion-navbar>
+</ion-header>
+
+<ion-content class="form-page" padding-horizontal>
+  <div class="form-title"><small>New game</small><h1>Host a game</h1></div>
+
+  <label class="pa-label">SPORT</label>
+  <div class="sport-grid">
+    <button class="sport-tile" *ngFor="let s of sports" [class.active]="sport === s.key" (click)="pickSport(s.key)">
+      <span>{{ s.emoji }}</span>{{ s.key }}</button>
+  </div>
+
+  <label class="pa-label">TITLE</label>
+  <div class="pa-field" [class.invalid]="submitted && !title.trim()">
+    <ion-input type="text" [(ngModel)]="title" placeholder="Friday Night Football" maxlength="60"></ion-input>
+  </div>
+
+  <label class="pa-label">WHEN</label>
+  <div class="two-col">
+    <div class="pa-field"><ion-icon name="calendar"></ion-icon>
+      <ion-datetime [(ngModel)]="date" displayFormat="DD/MM/YYYY" pickerFormat="DD MMM YYYY" [min]="minDate" [max]="maxDate"></ion-datetime></div>
+    <div class="pa-field"><ion-icon name="time"></ion-icon>
+      <ion-datetime [(ngModel)]="time" displayFormat="hh:mm A" pickerFormat="hh mm A" minuteValues="0,15,30,45"></ion-datetime></div>
+  </div>
+
+  <label class="pa-label">LOCATION</label>
+  <div class="pa-field" [class.invalid]="submitted && !venue.trim()">
+    <ion-icon name="pin"></ion-icon>
+    <ion-input type="text" [(ngModel)]="venue" placeholder="Venue name (e.g. Bahrain Sports City Turf)"></ion-input>
+  </div>
+  <div class="chip-row scroll" *ngIf="suggestedVenues.length">
+    <button class="pa-chip small" *ngFor="let v of suggestedVenues" (click)="pickVenue(v)">{{ v.name }}</button>
+  </div>
+  <div class="chip-row scroll">
+    <button class="pa-chip" *ngFor="let a of areas" [class.active]="area === a.name" (click)="area = a.name">{{ a.name }}</button>
+  </div>
+
+  <label class="pa-label">SKILL LEVEL</label>
+  <div class="chip-row">
+    <button class="pa-chip" *ngFor="let l of levels" [class.active]="level === l" (click)="level = l">{{ l }}</button>
+  </div>
+
+  <label class="pa-label">DURATION</label>
+  <div class="chip-row">
+    <button class="pa-chip" *ngFor="let d of durations" [class.active]="duration === d" (click)="duration = d">{{ d }} min</button>
+  </div>
+
+  <label class="pa-label">PRICE PER PLAYER (BD)</label>
+  <div class="chip-row scroll">
+    <button class="pa-chip" *ngFor="let p of prices" [class.active]="price === p" (click)="price = p">{{ p === 0 ? 'Free' : 'BD ' + p }}</button>
+  </div>
+
+  <label class="pa-label">PLAYERS NEEDED</label>
+  <div class="stepper">
+    <button (click)="step(-1)"><ion-icon name="remove"></ion-icon></button>
+    <b>{{ maxPlayers }}</b>
+    <button (click)="step(1)"><ion-icon name="add"></ion-icon></button>
+  </div>
+
+  <ng-container *ngIf="myCommunities.length">
+    <label class="pa-label">COMMUNITY (OPTIONAL)</label>
+    <div class="pa-field">
+      <ion-icon name="people"></ion-icon>
+      <ion-select [(ngModel)]="communityId" interface="action-sheet" cancelText="Cancel">
+        <ion-option value="">None</ion-option>
+        <ion-option *ngFor="let c of myCommunities" [value]="c.id">{{ c.name }}</ion-option>
+      </ion-select>
+    </div>
+  </ng-container>
+
+  <label class="pa-label">DETAILS (OPTIONAL)</label>
+  <div class="pa-field area">
+    <ion-textarea [(ngModel)]="description" rows="3" placeholder="Bring shin pads, bibs provided…" maxlength="300"></ion-textarea>
+  </div>
+
+  <button ion-button block round class="btn-primary mt" (click)="publish()" [disabled]="busy">
+    <ion-spinner name="crescent" *ngIf="busy"></ion-spinner>
+    <span *ngIf="!busy">Publish game</span>
+  </button>
+  <div class="nav-clearance"></div>
+</ion-content>
