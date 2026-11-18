@@ -320,6 +320,9 @@ ion-navbar .toolbar-background {
 }
 
 .pa-field {
+  // ion-select / ion-datetime render an absolutely-positioned "item-cover" button;
+  // without a positioned parent it covers the whole page and every tap opens the picker.
+  position: relative;
   display: flex;
   align-items: center;
   background: $pa-card;
