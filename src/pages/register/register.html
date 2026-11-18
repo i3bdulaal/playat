@@ -1,4 +1,4 @@
-<ion-header no-border>
+<ion-header no-border class="overlay-header">
   <ion-navbar transparent>
     <ion-title></ion-title>
   </ion-navbar>
@@ -58,7 +58,7 @@
     <label class="pa-label">Sports you play</label>
     <div class="chip-row wrap">
       <button type="button" class="pa-chip" *ngFor="let s of sports" [class.active]="selected.indexOf(s.key) > -1" (click)="toggleSport(s.key)">
-        {{ s.emoji }} {{ s.key }}</button>
+        <span class="em">{{ s.emoji }}</span>{{ s.key }}</button>
     </div>
 
     <button ion-button block round class="btn-primary mt" type="submit" [disabled]="busy">

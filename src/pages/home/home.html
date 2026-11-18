@@ -20,7 +20,7 @@
   </div>
 
   <div class="chip-row scroll">
-    <button class="pa-chip" *ngFor="let s of sports" (click)="goDiscover(s.key)">{{ s.emoji }} {{ s.key }}</button>
+    <button class="pa-chip" *ngFor="let s of sports" (click)="goDiscover(s.key)"><span class="em">{{ s.emoji }}</span>{{ s.key }}</button>
   </div>
 
   <div class="forest-banner" (click)="openMyGames()" tappable>

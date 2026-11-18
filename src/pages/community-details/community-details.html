@@ -11,7 +11,7 @@
     <div class="sheet">
       <div class="d-tag">{{ emoji }} {{ community.sport | uppercase }}<span *ngIf="community.isPrivate"> · PRIVATE</span></div>
       <h1 class="d-title">{{ community.name }}</h1>
-      <div class="d-meta"><ion-icon name="pin"></ion-icon> {{ community.area }} · {{ (community.memberIds || []).length }} members<span *ngIf="community.schedule"> · {{ community.schedule }}</span></div>
+      <div class="d-meta"><ion-icon name="pin"></ion-icon> {{ community.area }} · {{ (community.memberIds || []).length }} {{ (community.memberIds || []).length === 1 ? 'member' : 'members' }}<span *ngIf="community.schedule"> · {{ community.schedule }}</span></div>
       <p class="d-desc">{{ community.description }}</p>
 
       <button ion-button block round class="btn-primary" [class.btn-soft]="isMember || isPending" (click)="toggle()" [disabled]="busy">

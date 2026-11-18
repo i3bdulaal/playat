@@ -2104,3 +2104,127 @@ ion-footer .toolbar-background {
 .loading-ios .loading-wrapper {
   border-radius: 22px;
 }
+// =====================================================================
+// Design pass v2 — type scale, spacing, tab bar, headers (overrides)
+// Scale: 11 / 12 / 13 / 14(body) / 15 / 18 / 26 / 32.  Page gutter: 16px.
+// =====================================================================
+$gutter: 16px;
+
+// ---- gutters -------------------------------------------------------
+.tab-page, .form-page { .scroll-content { padding-left: $gutter; padding-right: $gutter; } }
+.hscroll { margin: 0 (-$gutter); padding: 4px $gutter 12px; gap: 12px; }
+.chip-row.scroll { margin: 0 (-$gutter); padding: 4px $gutter 10px; }
+.photo-preview, .photo-drop { margin-top: 12px; }
+.detail-page .sheet { padding: 20px $gutter 0; }
+
+// ---- headers -------------------------------------------------------
+.tab-header ion-toolbar.toolbar, .tab-header ion-navbar.toolbar { padding-left: $gutter !important; padding-right: $gutter !important; min-height: 48px; }
+.tab-header .toolbar-content { min-height: 40px; }
+.tab-header ion-toolbar { padding-top: calc(6px + env(safe-area-inset-top)); }
+.tab-header ion-title, .tab-header .toolbar-title { padding: 0 !important; text-align: left !important; }
+.big-title, .tab-header .toolbar-title { font-size: 26px !important; letter-spacing: -.4px; }
+.seg-bar.toolbar, .search-bar.toolbar { padding-left: $gutter !important; padding-right: $gutter !important; padding-bottom: 4px; min-height: 0; }
+.round-btn, .round-fab { width: 40px; height: 40px; font-size: 20px; min-width: 40px; }
+.back-button-ios { width: 36px; height: 36px; .back-button-icon { font-size: 26px; } }
+
+// ---- typography ----------------------------------------------------
+body, ion-app { font-size: 14px; }
+.hero-title { font-size: 32px; margin: 14px 0 14px; letter-spacing: -1px; }
+.home-top { padding-top: calc(10px + env(safe-area-inset-top)); }
+.ht-user { gap: 10px; .ht-hey { font-size: 16px; } .ht-sub { font-size: 12px; } }
+.search-pill { height: 48px; font-size: 14px; padding: 0 16px; margin-bottom: 10px; }
+.sec-head { margin: 20px 2px 10px; h3 { font-size: 18px; } a { font-size: 13px; } }
+.count { font-size: 12px; margin: 10px 4px 6px; }
+.sub-note { font-size: 11.5px; }
+.pa-label { font-size: 11px; margin: 14px 4px 6px; letter-spacing: .5px; }
+.filters .f-label { font-size: 10.5px; margin: 8px 4px 0; }
+.form-title h1 { font-size: 28px; }
+.form-title small { font-size: 13px; }
+.auth-hero h1 { font-size: 34px; }
+.auth-hero p { font-size: 14px; }
+.auth-card h2 { font-size: 22px; }
+.auth-card .auth-sub, .auth-switch { font-size: 13px; }
+.auth-forgot a { font-size: 13px; }
+
+// ---- controls ------------------------------------------------------
+.pa-chip { padding: 7px 13px; font-size: 13px; }
+.pa-chip.small { padding: 5px 10px; font-size: 11.5px; }
+.pa-field { min-height: 48px; border-radius: 16px; font-size: 14px; padding: 0 14px; }
+.pa-field > ion-icon { font-size: 18px; margin-right: 8px; }
+.button-ios.btn-primary, .btn-soft { height: 48px; font-size: 15px; }
+.btn-outline { height: 44px; font-size: 14px; }
+.button-ios.btn-small { height: 32px; font-size: 12px; padding: 0 12px; }
+.sport-tile { padding: 12px 4px; font-size: 11.5px; border-radius: 18px; span { font-size: 24px; } }
+.stepper button { width: 36px; height: 36px; }
+ion-segment.pa-segment { margin: 4px 0; .segment-button { font-size: 12.5px; min-height: 34px; line-height: 34px; } }
+.searchbar-ios .searchbar-input { height: 42px; font-size: 14px; border-radius: 16px; }
+.searchbar-ios .searchbar-search-icon { top: 11px; }
+
+// ---- cards ---------------------------------------------------------
+.forest-banner { padding: 12px 14px; border-radius: 22px; margin-top: 12px; gap: 12px;
+  .fb-icon { width: 42px; height: 42px; font-size: 20px; } .fb-text b { font-size: 15px; } .fb-text span { font-size: 11.5px; } }
+.rec-card { height: 200px; width: 76%; border-radius: 26px;
+  .rc-tag, .rc-price { font-size: 11px; padding: 5px 10px; top: 12px; }
+  .rc-tag { left: 12px; } .rc-price { right: 12px; }
+  .rc-info { left: 8px; right: 8px; bottom: 8px; padding: 10px 12px; border-radius: 20px;
+    h4 { font-size: 16px; } p { font-size: 12px; margin: 0 0 6px; } .rc-foot { font-size: 11.5px; } } }
+.sport-cover .sc-emoji { font-size: 52px; }
+.game-card { padding: 8px; border-radius: 22px; gap: 10px; margin-bottom: 10px;
+  .gc-thumb { width: 80px; .sport-cover { border-radius: 16px; .sc-emoji { font-size: 32px; } } }
+  .gc-top { font-size: 10.5px; .gc-meta { font-size: 11.5px; } }
+  .gc-title { font-size: 15px; margin: 2px 0; } .gc-when { font-size: 11.5px; } .gc-bar { margin-top: 8px; .gc-left { font-size: 11.5px; } } }
+.list-card { padding: 10px 12px; border-radius: 20px; gap: 10px; margin-bottom: 8px;
+  .lc-title { font-size: 15px; } .lc-sub { font-size: 12px; } .lc-emoji { width: 46px; height: 46px; font-size: 22px; border-radius: 16px; } }
+.match-card { border-radius: 24px; .mc-cover { height: 110px; h4 { font-size: 17px; } } .mc-body p { font-size: 12.5px; } }
+.composer { padding: 8px 14px 8px 8px; font-size: 14px; border-radius: 22px; }
+.post-card { padding: 12px; border-radius: 22px; margin-bottom: 12px;
+  .pc-name { font-size: 14px; } .pc-sub { font-size: 11.5px; } .pc-text { font-size: 14px; margin: 10px 2px 2px; } .pc-actions .pc-act { font-size: 13px; } }
+.detail-page { .d-title { font-size: 26px; } .d-tag { font-size: 12px; } .tile { padding: 10px 12px; b { font-size: 14px; } span { font-size: 11px; } }
+  .card { padding: 14px; border-radius: 22px; h4 { font-size: 16px; } p { font-size: 13px; } } .player-chip { font-size: 12.5px; } }
+.profile-card { padding: 16px; border-radius: 28px; .pf-id h2 { font-size: 22px; } .stat b { font-size: 20px; } .pf-follow b { font-size: 17px; } }
+.reliab-card { padding: 14px; border-radius: 22px; b { font-size: 15px; } p { font-size: 12.5px; } }
+.empty-state { padding: 24px 16px; ion-icon { font-size: 38px; } h4 { font-size: 15px; } p { font-size: 12.5px; } }
+
+// ---- floating tab bar (footer) ------------------------------------
+.nav-clearance { height: calc(84px + env(safe-area-inset-bottom)); }
+.floating-tabs .tabbar {
+  left: $gutter; right: $gutter; bottom: calc(10px + env(safe-area-inset-bottom)); height: 56px; border-radius: 30px; padding: 0 6px;
+  box-shadow: 0 10px 30px rgba(37, 50, 42, .14), 0 0 0 1px rgba(37, 50, 42, .04);
+  .tab-button { min-height: 40px; height: 40px; border-radius: 22px;
+    .tab-button-icon { font-size: 22px; }
+    &[aria-selected=true] { flex: 2.4; .tab-button-text { font-size: 12px; margin-left: 4px; } } }
+  .tab-button:nth-child(3) { width: 48px; height: 48px; transform: translateY(-8px); box-shadow: 0 10px 22px rgba(255, 106, 0, .38), 0 0 0 4px $pa-bg;
+    .tab-button-icon { font-size: 28px; } }
+}
+
+// ---- UX polish -----------------------------------------------------
+[tappable], .game-card, .list-card, .rec-card, .match-card, .forest-banner, .search-pill, .pa-chip, .sport-tile { transition: transform .12s ease; -webkit-tap-highlight-color: transparent; }
+[tappable]:active, .game-card:active, .list-card:active, .rec-card:active, .match-card:active, .forest-banner:active, .search-pill:active { transform: scale(.98); }
+.pa-chip:active, .sport-tile:active { transform: scale(.95); }
+.pa-field:focus-within { border-color: $pa-primary; box-shadow: 0 0 0 3px rgba(255, 106, 0, .14); }
+.button-ios[disabled] { opacity: .5; }
+.pa-chip { display: inline-flex; align-items: center; gap: 6px; }
+.pa-chip ion-icon { font-size: 15px; }
+.pa-label { margin: 18px 4px 8px; }
+.action-sheet-ios .action-sheet-button { font-size: 16px; min-height: 52px; }
+.action-sheet-ios .action-sheet-title { font-size: 12px; }
+.form-page .chip-row { margin: 2px 0; }
+.form-page .chip-row.scroll { padding-top: 2px; padding-bottom: 6px; }
+.auth-page .auth-hero.small { padding-top: calc(52px + env(safe-area-inset-top)); }
+.seg-bar ion-segment.pa-segment { width: auto !important; flex: 1 1 0; min-width: 0; margin: 0 !important; }
+ion-segment.pa-segment .segment-button { flex: 1 1 0 !important; width: auto; min-width: 0; text-align: center; }
+.seg-bar.toolbar { display: flex; }
+.match-card { width: 78%; .mc-body .button { white-space: nowrap; } }
+.inline-search { margin: 0 0 6px; .searchbar-input-container { overflow: visible; } }
+.list-card .lc-title.normal { font-weight: 600; font-size: 14px; line-height: 1.35; }
+.tab-page .scroll-content { padding-top: 8px; }
+.settings-card { padding: 4px 0;
+  ion-list { margin: 0 !important; }
+  .item-ios { font-size: 15px; min-height: 54px; padding-left: 16px; font-weight: 600; color: $pa-fg;
+    ion-icon[item-start] { font-size: 20px; min-width: 24px; margin-right: 14px; }
+    ion-icon[item-end] { font-size: 16px; color: $pa-muted; }
+    h3 { font-size: 12px; font-weight: 600; color: $pa-muted; margin: 0 0 2px; }
+    p { font-size: 14px; color: $pa-fg; font-weight: 600; margin: 0; }
+    .item-inner { border-bottom: 1px solid $pa-border; } }
+  .item-ios:last-child .item-inner { border-bottom: none; } }
+.seg-bar ion-segment.pa-segment { position: static !important; left: auto !important; }

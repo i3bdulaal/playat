@@ -57,7 +57,7 @@
     <ion-searchbar [(ngModel)]="query" placeholder="Search communities…" debounce="200" class="inline-search"></ion-searchbar>
     <div class="chip-row scroll">
       <button class="pa-chip" [class.active]="!sport" (click)="sport = ''">All sports</button>
-      <button class="pa-chip" *ngFor="let s of sports" [class.active]="sport === s.key" (click)="sport = s.key">{{ s.emoji }} {{ s.key }}</button>
+      <button class="pa-chip" *ngFor="let s of sports" [class.active]="sport === s.key" (click)="sport = s.key"><span class="em">{{ s.emoji }}</span>{{ s.key }}</button>
     </div>
     <div class="chip-row scroll">
       <button class="pa-chip" [class.active]="!area" (click)="area = ''">All Bahrain</button>
@@ -68,7 +68,7 @@
       <div class="lc-emoji">{{ emoji(c.sport) }}</div>
       <div class="lc-main">
         <div class="lc-title">{{ c.name }} <ion-icon name="lock" *ngIf="c.isPrivate" class="lock"></ion-icon></div>
-        <div class="lc-sub">{{ c.area }} · {{ (c.memberIds || []).length }} members</div>
+        <div class="lc-sub">{{ c.area }} · {{ (c.memberIds || []).length }} {{ (c.memberIds || []).length === 1 ? 'member' : 'members' }}</div>
       </div>
       <button ion-button small round [outline]="isMember(c) || isPending(c)" class="btn-small" (click)="join(c, $event)">
         {{ isMember(c) ? 'Joined' : isPending(c) ? 'Requested' : (c.isPrivate ? 'Request access' : 'Join') }}</button>
