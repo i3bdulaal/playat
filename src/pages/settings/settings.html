@@ -7,7 +7,7 @@
     <ion-list no-lines>
       <ion-item><ion-icon name="mail" item-start></ion-icon><h3>Email</h3><p>{{ email }}</p></ion-item>
       <button ion-item detail-none (click)="changePassword()"><ion-icon name="key" item-start></ion-icon>Change password<ion-icon name="arrow-forward" item-end></ion-icon></button>
-      <button ion-item detail-none (click)="seed()"><ion-icon name="cloud-upload" item-start></ion-icon>Load demo data<ion-icon name="arrow-forward" item-end></ion-icon></button>
+      <button *ngIf="false" ion-item detail-none (click)="seed()"><ion-icon name="cloud-upload" item-start></ion-icon>Load demo data<ion-icon name="arrow-forward" item-end></ion-icon></button>
     </ion-list>
   </div>
   <button ion-button block round outline color="danger" class="mt" (click)="logout()"><ion-icon name="log-out" start></ion-icon> Log out</button>
