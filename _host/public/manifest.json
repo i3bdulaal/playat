@@ -1,0 +1,11 @@
+{
+  "name": "PlayAT",
+  "short_name": "PlayAT",
+  "start_url": "index.html",
+  "display": "standalone",
+  "icons": [
+    { "src": "assets/icon/favicon.ico", "sizes": "any", "type": "image/x-icon" }
+  ],
+  "background_color": "#f4f5ee",
+  "theme_color": "#ff6a00"
+}
