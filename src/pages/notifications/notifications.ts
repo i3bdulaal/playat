@@ -11,7 +11,8 @@ import { CommunityDetailsPage } from '../community-details/community-details';
 import { PlayerProfilePage } from '../player-profile/player-profile';
 
 const ICONS: { [k: string]: string } = {
-  join: 'person-add', leave: 'exit', follow: 'person-add', like: 'heart', comment: 'chatbubbles', community: 'people', info: 'information-circle'
+  join: 'person-add', leave: 'exit', follow: 'person-add', like: 'heart', comment: 'chatbubbles', community: 'people', info: 'information-circle',
+  attendance: 'checkmark-circle', rating: 'star'
 };
 
 @Component({ selector: 'page-notifications', templateUrl: 'notifications.html' })
@@ -49,5 +50,10 @@ export class NotificationsPage implements OnDestroy {
     if (n.link.page === 'game') { this.nav.push(GameDetailsPage, { id: n.link.id }); }
     else if (n.link.page === 'community') { this.nav.push(CommunityDetailsPage, { id: n.link.id }); }
     else if (n.link.page === 'player') { this.nav.push(PlayerProfilePage, { uid: n.link.id }); }
+    else if (n.link.page === 'profile' && this.nav.parent) {
+      // my own profile lives in the Profile tab
+      const tabs: any = this.nav.parent;
+      this.nav.popToRoot().then(() => tabs.select(4));
+    }
   }
 }

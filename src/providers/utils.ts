@@ -1,5 +1,5 @@
 import moment from 'moment';
-import { AREAS, SPORTS, SportInfo, Game, Community, UserProfile } from '../models/models';
+import { AREAS, SPORTS, SportInfo, Game, Community, UserProfile, Rating, RatingMap, PlayerRef } from '../models/models';
 
 export function sportInfo(key: string): SportInfo {
   return SPORTS.filter(s => s.key === key)[0] || SPORTS[0];
@@ -42,6 +42,65 @@ export function spotsLeft(g: Game): number {
 /** A game is finished once its start time plus its duration has passed. */
 export function gameEnded(g: Game): boolean {
   return toDate(g.startAt).getTime() + (g.durationMin || 90) * 60000 <= Date.now();
+}
+
+/* ---------- attendance & ratings ---------- */
+
+/** Demo games have no real host, so they never count towards attendance or ratings. */
+export function isDemoGame(g: Game): boolean { return (g.hostId || '').indexOf('seed_') === 0; }
+
+export function isNoShow(g: Game, uid: string): boolean { return !!g.attendance && g.attendance[uid] === false; }
+
+/** Only the host, once the game is over and at least one other player joined. */
+export function canMarkAttendance(g: Game, uid: string): boolean {
+  return g.hostId === uid && !isDemoGame(g) && gameEnded(g) && (g.playerIds || []).length >= 2;
+}
+
+/** Share of attendance-marked games the player showed up to. Cancelled games are deleted, so they never count. */
+export function attendanceStats(games: Game[], uid: string): { attended: number; total: number; percent: number | null } {
+  const marked = (games || []).filter(g => !isDemoGame(g) && g.attendance && typeof g.attendance[uid] === 'boolean');
+  const attended = marked.filter(g => g.attendance[uid]).length;
+  return { attended, total: marked.length, percent: marked.length ? Math.round(attended / marked.length * 100) : null };
+}
+
+/** Team mates `uid` may rate for this game: both played a finished game together. */
+export function rateablePlayers(g: Game, uid: string): PlayerRef[] {
+  if (isDemoGame(g) || !gameEnded(g) || (g.playerIds || []).indexOf(uid) === -1 || isNoShow(g, uid)) { return []; }
+  return (g.players || []).filter(p => p.uid !== uid && g.playerIds.indexOf(p.uid) > -1 && !isNoShow(g, p.uid));
+}
+
+export function ratingMap(list: Rating[]): RatingMap {
+  const map: RatingMap = {};
+  list.forEach(r => { (map[r.gameId] = map[r.gameId] || {})[r.ratedId] = r.stars; });
+  return map;
+}
+
+export function unratedCount(g: Game, uid: string, mine: RatingMap): number {
+  const done = mine[g.id] || {};
+  return rateablePlayers(g, uid).filter(p => !done[p.uid]).length;
+}
+
+/** What the player still has to do for a finished game ('' = nothing). `mine` is null until loaded. */
+export function pendingTask(g: Game, uid: string, mine: RatingMap | null): '' | 'attendance' | 'rate' {
+  if (canMarkAttendance(g, uid) && !g.attendance) { return 'attendance'; }
+  return mine && unratedCount(g, uid, mine) > 0 ? 'rate' : '';
+}
+
+export interface GameBadge { text: string; kind: 'todo' | 'soft' | 'good' | 'bad'; }
+
+/** Small label shown on finished game cards. */
+export function gameBadge(g: Game, uid: string, mine: RatingMap | null): GameBadge | null {
+  if (!gameEnded(g) || (g.playerIds || []).indexOf(uid) === -1) { return null; }
+  const task = pendingTask(g, uid, mine);
+  if (task === 'attendance') { return { text: 'Mark attendance', kind: 'todo' }; }
+  if (isNoShow(g, uid)) { return { text: 'No-show', kind: 'bad' }; }
+  if (task === 'rate') { return { text: 'Rate players', kind: 'soft' }; }
+  return g.attendance ? { text: 'Attended', kind: 'good' } : null;
+}
+
+/** Average stars (one decimal), or null when the player has no ratings yet. */
+export function averageRating(u: UserProfile): number | null {
+  return u && u.ratingCount ? Math.round(u.ratingSum / u.ratingCount * 10) / 10 : null;
 }
 
 export function priceLabel(p: number): string { return p > 0 ? 'BD ' + p : 'Free'; }

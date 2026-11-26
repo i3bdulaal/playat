@@ -37,9 +37,9 @@ export interface UserProfile {
   photoURL: string;
   followingIds: string[];
   followersCount: number;
-  gamesPlayed: number;
-  gamesAttended: number;
-  rating: number;
+  /** Totals of the star ratings received from team mates (average = ratingSum / ratingCount). */
+  ratingSum?: number;
+  ratingCount?: number;
   createdAt?: any;
 }
 
@@ -63,8 +63,25 @@ export interface Game {
   communityName?: string;
   playerIds: string[];
   players: PlayerRef[];
+  /** Filled by the host after the game: uid -> showed up. */
+  attendance?: { [uid: string]: boolean };
+  attendanceAt?: any;
   createdAt?: any;
 }
+
+/** ratings/{gameId_raterId_ratedId}: stars one player gave another for a game they both played. */
+export interface Rating {
+  id?: string;
+  gameId: string;
+  raterId: string;
+  ratedId: string;
+  stars: number;
+  createdAt?: any;
+  updatedAt?: any;
+}
+
+/** My ratings, indexed as [gameId][ratedId] = stars. */
+export interface RatingMap { [gameId: string]: { [uid: string]: number }; }
 
 export interface Community {
   id?: string;
@@ -102,7 +119,7 @@ export interface Venue { id?: string; name: string; area: string; sport: Sport; 
 
 export interface AppNotification {
   id?: string;
-  type: 'join' | 'leave' | 'follow' | 'like' | 'comment' | 'community' | 'info';
+  type: 'join' | 'leave' | 'follow' | 'like' | 'comment' | 'community' | 'info' | 'attendance' | 'rating';
   text: string;
   link?: { page: string; id: string };
   read: boolean;

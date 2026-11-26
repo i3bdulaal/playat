@@ -1,0 +1,41 @@
+<ion-header no-border class="tab-header">
+  <ion-navbar transparent><ion-title>Rate players</ion-title></ion-navbar>
+</ion-header>
+
+<ion-content class="tab-page">
+  <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>
+  <empty-state *ngIf="!loading && !players.length" icon="star-outline" title="Nobody to rate"
+    [text]="missed ? 'You were marked as a no-show for this game.' : 'You can rate the players you shared a finished game with.'"></empty-state>
+
+  <ng-container *ngIf="!loading && players.length">
+    <div class="att-summary">
+      <b>{{ game.title }}</b>
+      <span>{{ when }} · {{ game.venue }}</span>
+      <div class="rate-progress">
+        <div class="progress"><div [style.width.%]="ratedCount / players.length * 100"></div></div>
+        <small>{{ ratedCount }} of {{ players.length }} rated</small>
+      </div>
+    </div>
+    <p class="sub-note rate-note"><ion-icon name="lock"></ion-icon> Ratings are private. Players only see their average.</p>
+
+    <div class="rate-card" *ngFor="let p of players">
+      <div class="rt-head" (click)="openPlayer(p)" tappable>
+        <pa-avatar [name]="p.name" [photo]="p.photoURL" [size]="44"></pa-avatar>
+        <div class="rt-name">{{ p.name }}<small>{{ p.uid === game.hostId ? 'Host' : 'Player' }}</small></div>
+        <span class="rt-saved" *ngIf="isSaved(p)"><ion-icon name="checkmark"></ion-icon> Saved</span>
+      </div>
+      <star-rating [value]="stars(p)" [editable]="true" [size]="36" (valueChange)="pick(p, $event)"></star-rating>
+      <div class="rt-word" [class.picked]="stars(p)">{{ word(p) }}</div>
+    </div>
+    <p class="sub-note" *ngIf="noShows">{{ noShows }} no-show player{{ noShows > 1 ? 's are' : ' is' }} not listed.</p>
+  </ng-container>
+</ion-content>
+
+<ion-footer no-border *ngIf="!loading && players.length">
+  <div class="page-footer">
+    <button ion-button round block class="btn-primary" [disabled]="busy || !changes.length" (click)="submit()">
+      <ion-spinner name="crescent" *ngIf="busy"></ion-spinner>
+      <span *ngIf="!busy">{{ changes.length ? 'Submit ' + changes.length + ' rating' + (changes.length > 1 ? 's' : '') : 'Pick stars to rate' }}</span>
+    </button>
+  </div>
+</ion-footer>

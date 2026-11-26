@@ -4,8 +4,8 @@ import { Subscription } from 'rxjs/Subscription';
 import { AuthProvider } from '../../providers/auth';
 import { DataProvider } from '../../providers/data';
 import { UiProvider } from '../../providers/ui';
-import { Game, Post, UserProfile } from '../../models/models';
-import { gameEnded, toDate } from '../../providers/utils';
+import { Game, Post, RatingMap, UserProfile } from '../../models/models';
+import { gameBadge, gameEnded, ratingMap, toDate } from '../../providers/utils';
 import { MyGamesPage } from '../my-games/my-games';
 import { EditProfilePage } from '../edit-profile/edit-profile';
 import { SettingsPage } from '../settings/settings';
@@ -19,6 +19,7 @@ export class ProfilePage implements OnDestroy {
   segment: 'posts' | 'history' = 'posts';
   posts: Post[] = [];
   games: Game[] = [];
+  private mine: RatingMap = null;
   private subs: Subscription[] = [];
 
   constructor(private nav: NavController, private auth: AuthProvider, private data: DataProvider,
@@ -30,6 +31,7 @@ export class ProfilePage implements OnDestroy {
     this.subs.push(this.data.watchUserPosts(uid).subscribe(
       p => this.posts = p.sort((a, b) => toDate(b.createdAt).getTime() - toDate(a.createdAt).getTime()), () => { }));
     this.subs.push(this.data.watchMyGames(uid).subscribe(g => this.games = g, () => { }));
+    this.subs.push(this.data.watchMyRatings().subscribe(r => this.mine = ratingMap(r), () => { }));
   }
   ngOnDestroy() { this.subs.forEach(s => s.unsubscribe()); }
 
@@ -38,6 +40,7 @@ export class ProfilePage implements OnDestroy {
       .sort((a, b) => toDate(b.startAt).getTime() - toDate(a.startAt).getTime());
   }
 
+  badge(g: Game) { return gameBadge(g, this.auth.uid, this.mine); }
   openMyGames() { this.nav.push(MyGamesPage); }
   edit() { this.nav.push(EditProfilePage); }
   settings() { this.nav.push(SettingsPage); }

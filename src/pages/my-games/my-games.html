@@ -13,7 +13,7 @@
 
 <ion-content class="tab-page">
   <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>
-  <game-card *ngFor="let g of list" [game]="g" [status]="status(g)" (open)="open(g)"></game-card>
+  <game-card *ngFor="let g of list" [game]="g" [status]="status(g)" [badge]="badge(g)" (open)="open(g)"></game-card>
   <empty-state *ngIf="!loading && !list.length" icon="calendar"
     [title]="segment === 'hosting' ? 'You are not hosting anything' : segment === 'past' ? 'No past games' : 'No upcoming games'"
     [text]="segment === 'past' ? 'Games you played will show up here.' : 'Join one from Discover or host your own.'">

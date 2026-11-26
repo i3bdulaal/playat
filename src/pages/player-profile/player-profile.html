@@ -7,7 +7,7 @@
   <empty-state *ngIf="notFound" icon="person" title="Player not found" text="This account may have been removed."></empty-state>
 
   <ng-container *ngIf="user">
-    <profile-card [user]="user" [gamesCount]="games.length"
+    <profile-card [user]="user" [games]="games"
       (followersTap)="openFollows('followers')" (followingTap)="openFollows('following')">
       <button ion-button small round class="btn-small" [outline]="following" (click)="toggleFollow()" [disabled]="busy">
         {{ following ? 'Following' : 'Follow' }}</button>

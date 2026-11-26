@@ -25,17 +25,43 @@ service cloud.firestore {
         get(/databases/$(database)/documents/communities/$(resource.data.communityId)).data.ownerId == request.auth.uid;
     }
 
+    // ---------- games: shared checks ----------
+    function gameData(gid) { return get(/databases/$(database)/documents/games/$(gid)).data; }
+    function hasEnded(g) { return request.time >= g.startAt + duration.value(g.get('durationMin', 90), 'm'); }
+    // true unless the host marked this player as a no-show
+    function played(g, uid) { return g.get('attendance', {}).get(uid, true) == true; }
+
+    function ratingKeys() { return ['ratingSum', 'ratingCount', 'lastRatingId']; }
+
+    // the totals on a profile may only move by exactly what the signed in rater writes in ratings/{lastRatingId}
+    function isRatingTotalsUpdate(uid) {
+      let path = /databases/$(database)/documents/ratings/$(request.resource.data.lastRatingId);
+      let rating = getAfter(path).data;
+      let isNew = !exists(path);
+      return request.auth.uid != uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(ratingKeys()) &&
+        rating.raterId == request.auth.uid && rating.ratedId == uid &&
+        request.resource.data.ratingSum ==
+          resource.data.get('ratingSum', 0) + rating.stars - (isNew ? 0 : get(path).data.stars) &&
+        request.resource.data.ratingCount == resource.data.get('ratingCount', 0) + (isNew ? 1 : 0);
+    }
+
     // ---------- users ----------
     match /users/{uid} {
       allow read: if signedIn();
-      allow create: if signedIn() && ((request.auth.uid == uid && ownsHandle(uid)) || isSeed(uid));
-      // owner can edit everything (a new handle must be reserved by them);
-      // anyone can only bump followersCount by +/-1 (follow / unfollow)
+      // nobody can give themselves a rating
+      allow create: if signedIn() && (
+        (request.auth.uid == uid && ownsHandle(uid) && !request.resource.data.keys().hasAny(ratingKeys())) ||
+        isSeed(uid));
+      // owner can edit everything except their rating totals (a new handle must be reserved by them);
+      // others can only bump followersCount by +/-1 (follow / unfollow) or add their own rating
       allow update: if signedIn() && (
         (request.auth.uid == uid &&
+         !request.resource.data.diff(resource.data).affectedKeys().hasAny(ratingKeys()) &&
          (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['handle']) || ownsHandle(uid))) ||
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount']) &&
-         math.abs(request.resource.data.followersCount - resource.data.followersCount) == 1)
+         math.abs(request.resource.data.followersCount - resource.data.followersCount) == 1) ||
+        isRatingTotalsUpdate(uid)
       );
       allow delete: if false;
 
@@ -46,16 +72,82 @@ service cloud.firestore {
     }
 
     // ---------- games ----------
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    function isNewGame() {
+      let g = request.resource.data;
+      return !g.keys().hasAny(['attendance', 'attendanceAt']) && (
+        isSeed(g.hostId) ||
+        // a real game starts with only its host and cannot be back-dated
+        (g.hostId == request.auth.uid && g.playerIds.size() == 1 && g.playerIds[0] == request.auth.uid &&
+         g.startAt > request.time - duration.value(1, 'h')));
+    }
+
+    // host: may remove players but never add them, cannot move the game in time,
+    // and the player list is frozen once the game is over
+    function isHostEdit() {
+      let g = request.resource.data;
+      return resource.data.hostId == request.auth.uid &&
+        !changed().hasAny(['hostId', 'startAt', 'durationMin', 'createdAt']) &&
+        resource.data.playerIds.hasAll(g.playerIds) &&
+        (!hasEnded(resource.data) || !changed().hasAny(['playerIds'])) &&
+        (!changed().hasAny(['attendance']) || isAttendance());
+    }
+
+    // one entry (showed up: true / false) for every player of a finished game
+    function isAttendance() {
+      let g = request.resource.data;
+      return hasEnded(resource.data) && g.playerIds.size() >= 2 &&
+        g.attendance.keys().hasOnly(g.playerIds) && g.attendance.keys().hasAll(g.playerIds) &&
+        g.attendance.values().hasOnly([true, false]);
+    }
+
+    // other players: join or leave themselves while the game is still on,
+    // or refresh their own entry (photo) in the players list
+    function isPlayerEdit() {
+      let before = resource.data.playerIds;
+      let after = request.resource.data.playerIds;
+      let me = request.auth.uid;
+      return changed().hasOnly(['playerIds', 'players']) && (
+        (!changed().hasAny(['playerIds']) && me in before) ||
+        (!hasEnded(resource.data) && (
+          (!(me in before) && me in after && after.size() == before.size() + 1 && after.hasAll(before)) ||
+          (me in before && !(me in after) && after.size() == before.size() - 1 && before.hasAll(after))
+        )));
+    }
+
     match /games/{gid} {
       allow read: if signedIn();
-      allow create: if signedIn() && (request.resource.data.hostId == request.auth.uid || isSeed(request.resource.data.hostId));
-      allow delete: if signedIn() && resource.data.hostId == request.auth.uid;
-      // host edits anything; other players may only join/leave themselves (playerIds + players)
-      allow update: if signedIn() && (
-        resource.data.hostId == request.auth.uid ||
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playerIds', 'players']) ||
-        isUnlinkByCommunityOwner()
-      );
+      allow create: if signedIn() && isNewGame();
+      // a finished game is part of everyone's record and cannot be cancelled
+      allow delete: if signedIn() && resource.data.hostId == request.auth.uid && !hasEnded(resource.data);
+      allow update: if signedIn() && (isHostEdit() || isPlayerEdit() || isUnlinkByCommunityOwner());
+    }
+
+    // ---------- ratings: one per (game, rater, rated player), private to the rater ----------
+    match /ratings/{rid} {
+      allow get: if signedIn() && (resource == null || resource.data.raterId == request.auth.uid);
+      allow list: if signedIn() && resource.data.raterId == request.auth.uid;
+      allow create, update: if signedIn() && isValidRating(rid);
+    }
+
+    // both players took part in a finished game, and the profile totals change in the same write
+    function isValidRating(rid) {
+      let r = request.resource.data;
+      let g = gameData(r.gameId);
+      let userPath = /databases/$(database)/documents/users/$(r.ratedId);
+      let before = get(userPath).data;
+      let after = getAfter(userPath).data;
+      let isNew = resource == null;
+      return r.keys().hasOnly(['gameId', 'raterId', 'ratedId', 'stars', 'createdAt', 'updatedAt']) &&
+        r.raterId == request.auth.uid && r.ratedId != request.auth.uid &&
+        rid == r.gameId + '_' + r.raterId + '_' + r.ratedId &&
+        r.stars is int && r.stars >= 1 && r.stars <= 5 &&
+        !isSeed(g.hostId) && hasEnded(g) &&
+        g.playerIds.hasAll([r.raterId, r.ratedId]) && played(g, r.raterId) && played(g, r.ratedId) &&
+        after.lastRatingId == rid &&
+        after.ratingSum == before.get('ratingSum', 0) + r.stars - (isNew ? 0 : resource.data.stars) &&
+        after.ratingCount == before.get('ratingCount', 0) + (isNew ? 1 : 0);
     }
 
     // ---------- communities ----------

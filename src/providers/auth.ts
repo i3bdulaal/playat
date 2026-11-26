@@ -46,8 +46,7 @@ export class AuthProvider {
               createProfile(user.uid, {
                 uid: user.uid, name,
                 email: user.email || '', bio: '', area: 'Manama', level: 'Intermediate', sports: ['Football'],
-                photoURL: user.photoURL || '', followingIds: [], followersCount: 0, gamesPlayed: 0,
-                gamesAttended: 0, rating: 0, createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                photoURL: user.photoURL || '', followingIds: [], followersCount: 0, createdAt: firebase.firestore.FieldValue.serverTimestamp()
               }).catch(() => { });
               return;
             }
@@ -102,9 +101,6 @@ export class AuthProvider {
       photoURL: '',
       followingIds: [],
       followersCount: 0,
-      gamesPlayed: 0,
-      gamesAttended: 0,
-      rating: 0,
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     };
     await createProfile(user.uid, profile);

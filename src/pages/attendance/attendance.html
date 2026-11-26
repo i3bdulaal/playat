@@ -1,0 +1,46 @@
+<ion-header no-border class="tab-header">
+  <ion-navbar transparent><ion-title>Attendance</ion-title></ion-navbar>
+</ion-header>
+
+<ion-content class="tab-page">
+  <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>
+  <empty-state *ngIf="!loading && !allowed" icon="lock" title="Attendance is not available"
+    text="Only the host can mark attendance, after a game with at least two players has finished."></empty-state>
+
+  <ng-container *ngIf="allowed">
+    <div class="att-summary">
+      <b>{{ game.title }}</b>
+      <span>{{ when }} · {{ game.venue }}</span>
+      <div class="att-counts">
+        <div><strong>{{ present }}</strong><small>Showed up</small></div>
+        <div class="miss"><strong>{{ absent }}</strong><small>No-show</small></div>
+      </div>
+    </div>
+
+    <div class="sec-head"><h3>Who showed up?</h3><a *ngIf="absent" (click)="allPresent()">Mark all present</a></div>
+
+    <div class="list-card att-row" *ngFor="let p of players" [class.absent]="!marks[p.uid]">
+      <pa-avatar [name]="p.name" [photo]="p.photoURL" [size]="44"></pa-avatar>
+      <div class="lc-main">
+        <div class="lc-title">{{ isMe(p) ? 'You' : p.name }}</div>
+        <div class="lc-sub small">{{ p.uid === game.hostId ? 'Host' : 'Player' }}</div>
+      </div>
+      <div class="att-toggle">
+        <button class="came" [class.on]="marks[p.uid]" (click)="mark(p, true)" [attr.aria-pressed]="marks[p.uid]">
+          <ion-icon name="checkmark"></ion-icon> Came</button>
+        <button class="miss" [class.on]="!marks[p.uid]" (click)="mark(p, false)" [attr.aria-pressed]="!marks[p.uid]">
+          <ion-icon name="close"></ion-icon> No-show</button>
+      </div>
+    </div>
+    <p class="sub-note">Cancelled games never count. You can come back and correct this later.</p>
+  </ng-container>
+</ion-content>
+
+<ion-footer no-border *ngIf="allowed">
+  <div class="page-footer">
+    <button ion-button round block class="btn-primary" [disabled]="busy || !changed" (click)="save()">
+      <ion-spinner name="crescent" *ngIf="busy"></ion-spinner>
+      <span *ngIf="!busy">{{ !saved ? 'Save attendance' : changed ? 'Update attendance' : 'Attendance saved' }}</span>
+    </button>
+  </div>
+</ion-footer>

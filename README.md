@@ -41,16 +41,20 @@ firebase emulators:start --only auth,firestore --project demo-playat
 | Create Game / Post / Community | زر **+** في الـ Tabs (ActionSheet) |
 | Community | Feed (Following/Everyone) + مجتمعات موصى بها (نسبة تطابق محسوبة) |
 | Community details | Posts / Games / Members، طلبات الانضمام للمجتمعات الخاصة (موافقة/رفض) |
-| Profile / Player profile | إحصائيات، موثوقية الحضور، متابعة، تعديل البروفايل، صورة شخصية (Storage) |
+| Attendance | المضيف يحدد بعد المباراة من حضر ومن غاب (للمباريات التي فيها لاعبان على الأقل) |
+| Rate players | تقييم من 1 إلى 5 نجوم لمن لعبت معه في مباراة منتهية |
+| Profile / Player profile | إحصائيات، متوسط التقييم، موثوقية الحضور، متابعة، تعديل البروفايل، صورة شخصية (Storage) |
 | My Games | Upcoming / Hosting / Past |
 | Notifications | إشعارات داخل التطبيق (انضمام، متابعة، إعجاب، تعليق، مجتمع) |
 | Comments | تعليقات على المنشورات (modal) |
 | Settings | تغيير كلمة المرور، تحميل بيانات تجريبية، تسجيل الخروج |
 
 ## هيكل Firestore
-`users/{uid}` (+ `notifications`) · `games/{id}` · `communities/{id}` · `posts/{id}` (+ `comments`) · `venues/{id}`
+`ratings/{gameId_raterId_ratedId}` · `users/{uid}` (+ `notifications`) · `games/{id}` · `communities/{id}` · `posts/{id}` (+ `comments`) · `venues/{id}`
 
 ## ملاحظات
+- **التقييم:** يفتح بعد انتهاء المباراة لمن شارك فيها (ومن لم يُحدَّد غائباً). التقييم خاص بصاحبه، والبروفايل يعرض المتوسط فقط (`ratingSum / ratingCount`).
+- **موثوقية الحضور:** تُحسب من حقل `attendance` في المباريات. المباريات الملغاة تُحذف فلا تُحتسب، والمباراة المنتهية لا يمكن إلغاؤها.
 - لم أرفع `google-services.json` / `GoogleService-Info.plist`: الـ Firebase JS SDK يعمل داخل الـ WebView ولا يحتاجها. (إشعارات Push تحتاج plugin FCM منفصل.)
 - الإشعارات داخل التطبيق فقط (Firestore)، وليست Push.
 - لبناء Android/iOS: `ionic cordova platform add android` ثم `ionic cordova build android`.

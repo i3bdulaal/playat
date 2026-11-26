@@ -56,7 +56,7 @@
       <div class="lc-main">
         <div class="lc-title">{{ p.name }}</div>
         <div class="lc-sub">{{ p.area }} · {{ p.level }}</div>
-        <div class="lc-sub small">{{ (p.sports || []).join(' · ') }}<span *ngIf="p.rating"> · ★ {{ p.rating }}</span></div>
+        <div class="lc-sub small">{{ (p.sports || []).join(' · ') }}<span *ngIf="p.ratingCount"> · <span class="lc-star">★ {{ rating(p) }}</span></span></div>
       </div>
       <button ion-button small round [outline]="isFollowing(p)" class="btn-small" (click)="toggleFollow(p, $event)">
         {{ isFollowing(p) ? 'Following' : 'Follow' }}</button>

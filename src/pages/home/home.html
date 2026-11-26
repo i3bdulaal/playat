@@ -33,6 +33,15 @@
     <ion-icon name="arrow-forward" class="fb-arrow"></ion-icon>
   </div>
 
+  <div class="todo-banner" *ngIf="todos[0] as t" (click)="openTodo(t)" tappable>
+    <div class="tb-icon"><ion-icon [name]="t.task === 'attendance' ? 'checkmark-circle' : 'star'"></ion-icon></div>
+    <div class="tb-text">
+      <b>{{ t.task === 'attendance' ? 'Mark attendance' : 'Rate your team mates' }}</b>
+      <span>{{ t.game.title }}<span *ngIf="todos.length > 1"> · +{{ todos.length - 1 }} more</span></span>
+    </div>
+    <ion-icon name="arrow-forward" class="tb-arrow"></ion-icon>
+  </div>
+
   <div class="sec-head"><h3>Recommended for you</h3><a (click)="goDiscover()">See all</a></div>
   <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>
   <div class="hscroll" *ngIf="recommended.length">

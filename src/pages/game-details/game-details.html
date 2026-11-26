@@ -19,6 +19,39 @@
 
       <div class="finished-banner" *ngIf="over"><ion-icon name="flag"></ion-icon> This game has finished</div>
 
+      <div class="card after-card" *ngIf="showAfter">
+        <h4>After the game</h4>
+
+        <div class="after-row" *ngIf="canMark">
+          <div class="ar-icon"><ion-icon name="checkmark-circle"></ion-icon></div>
+          <div class="ar-text">
+            <b>Attendance</b>
+            <span *ngIf="!game.attendance">Not marked yet</span>
+            <span *ngIf="game.attendance">{{ presentCount }} of {{ game.playerIds.length }} showed up</span>
+          </div>
+          <button ion-button round small class="btn-small" [outline]="!!game.attendance" (click)="markAttendance()">
+            {{ game.attendance ? 'Edit' : 'Mark attendance' }}</button>
+        </div>
+
+        <div class="after-row" *ngIf="!canMark && joined && game.attendance">
+          <div class="ar-icon" [class.bad]="missed"><ion-icon [name]="missed ? 'close-circle' : 'checkmark-circle'"></ion-icon></div>
+          <div class="ar-text">
+            <b>{{ missed ? 'Marked as no-show' : 'You showed up' }}</b>
+            <span>{{ missed ? 'Think this is wrong? Ask ' + game.hostName + ' to correct it.' : 'Counted in your reliability score' }}</span>
+          </div>
+        </div>
+
+        <div class="after-row" *ngIf="rateTotal">
+          <div class="ar-icon"><ion-icon name="star"></ion-icon></div>
+          <div class="ar-text">
+            <b>Player ratings</b>
+            <span>{{ rateTotal - rateLeft }} of {{ rateTotal }} rated</span>
+          </div>
+          <button ion-button round small class="btn-small" [outline]="!rateLeft" (click)="ratePlayers()">
+            {{ rateLeft ? 'Rate players' : 'Edit' }}</button>
+        </div>
+      </div>
+
       <div class="tile-grid">
         <div class="tile"><span><ion-icon name="calendar"></ion-icon> Date</span><b>{{ day }}</b></div>
         <div class="tile"><span><ion-icon name="time"></ion-icon> Time</span><b>{{ time }}</b></div>
@@ -35,16 +68,18 @@
         <div class="card-head"><h4><ion-icon name="people"></ion-icon> Players</h4><b>{{ game.playerIds.length }}/{{ game.maxPlayers }}</b></div>
         <div class="progress big"><div [style.width.%]="pct"></div></div>
         <div class="player-chips">
-          <div class="player-chip" *ngFor="let p of game.players" (click)="openPlayer(p.uid)" tappable>
+          <div class="player-chip" *ngFor="let p of game.players" (click)="openPlayer(p.uid)" [class.missed]="presence(p.uid) === 'missed'" tappable>
             <pa-avatar [name]="p.name" [photo]="p.photoURL" [size]="26"></pa-avatar>
             <span>{{ p.uid === auth_uid ? 'You' : p.name }}</span>
+            <ion-icon *ngIf="presence(p.uid)" class="pc-mark" [name]="presence(p.uid) === 'came' ? 'checkmark-circle' : 'close-circle'"
+              [attr.aria-label]="presence(p.uid) === 'came' ? 'Showed up' : 'No-show'"></ion-icon>
           </div>
         </div>
         <div class="hosted">Hosted by <b>{{ game.hostName }}</b></div>
       </div>
 
       <div class="cta-row">
-        <button ion-button round class="btn-soft grow" *ngIf="over" disabled>{{ joined ? 'Finished · You played' : 'Game finished' }}</button>
+        <button ion-button round class="btn-soft grow" *ngIf="over" disabled>{{ !joined ? 'Game finished' : missed ? 'Finished · You missed it' : 'Finished · You played' }}</button>
         <button ion-button round class="btn-primary grow" *ngIf="!over && !joined" [disabled]="busy || full" (click)="toggleJoin()">
           <ion-spinner name="crescent" *ngIf="busy"></ion-spinner>
           <span *ngIf="!busy">{{ full ? 'Game is full' : 'Join game · ' + price }}</span>

@@ -15,7 +15,8 @@ import { UiProvider } from '../providers/ui';
 // shared components
 import {
   AvatarComponent, SportCoverComponent, GameCardComponent, PostCardComponent,
-  ProfileCardComponent, EmptyStateComponent
+  ProfileCardComponent, EmptyStateComponent,
+  StarRatingComponent
 } from '../components/components';
 
 // pages
@@ -39,17 +40,21 @@ import { CommentsPage } from '../pages/comments/comments';
 import { EditProfilePage } from '../pages/edit-profile/edit-profile';
 import { SettingsPage } from '../pages/settings/settings';
 import { FollowListPage } from '../pages/follow-list/follow-list';
+import { AttendancePage } from '../pages/attendance/attendance';
+import { RatePlayersPage } from '../pages/rate-players/rate-players';
 
 const PAGES = [
   LoginPage, RegisterPage, ForgotPasswordPage, TabsPage, HomePage, DiscoverPage, CommunityPage, ProfilePage,
   GameDetailsPage, MyGamesPage, CreateGamePage, CreatePostPage, CreateCommunityPage, CommunityDetailsPage,
-  PlayerProfilePage, NotificationsPage, CommentsPage, EditProfilePage, SettingsPage, FollowListPage
+  PlayerProfilePage, NotificationsPage, CommentsPage, EditProfilePage, SettingsPage, FollowListPage,
+  AttendancePage, RatePlayersPage
 ];
 
 @NgModule({
   declarations: [
     MyApp,
     AvatarComponent, SportCoverComponent, GameCardComponent, PostCardComponent, ProfileCardComponent, EmptyStateComponent,
+    StarRatingComponent,
     ...PAGES
   ],
   imports: [

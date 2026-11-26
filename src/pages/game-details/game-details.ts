@@ -4,8 +4,13 @@ import { Subscription } from 'rxjs/Subscription';
 import { AuthProvider } from '../../providers/auth';
 import { DataProvider } from '../../providers/data';
 import { UiProvider } from '../../providers/ui';
-import { Game, UserProfile } from '../../models/models';
-import { areaDistance, gameDay, gameEnded, gameTime, priceLabel, spotsLeft } from '../../providers/utils';
+import { Game, RatingMap, UserProfile } from '../../models/models';
+import {
+  areaDistance, canMarkAttendance, gameDay, gameEnded, gameTime, isNoShow, priceLabel, rateablePlayers,
+  ratingMap, spotsLeft, unratedCount
+} from '../../providers/utils';
+import { AttendancePage } from '../attendance/attendance';
+import { RatePlayersPage } from '../rate-players/rate-players';
 import { PlayerProfilePage } from '../player-profile/player-profile';
 import { CommunityDetailsPage } from '../community-details/community-details';
 import { APP_URL } from '../../app/firebase.config';
@@ -16,6 +21,7 @@ export class GameDetailsPage implements OnDestroy {
   me: UserProfile;
   notFound = false;
   busy = false;
+  private mine: RatingMap = null;
   private subs: Subscription[] = [];
 
   constructor(private nav: NavController, params: NavParams, private auth: AuthProvider,
@@ -25,6 +31,7 @@ export class GameDetailsPage implements OnDestroy {
     this.subs.push(this.data.watchGame(id).subscribe(g => {
       this.game = g; this.notFound = !g;
     }, e => this.ui.toast(AuthProvider.message(e), 'error')));
+    this.subs.push(this.data.watchMyRatings().subscribe(r => this.mine = ratingMap(r), () => { }));
   }
   ngOnDestroy() { this.subs.forEach(s => s.unsubscribe()); }
 
@@ -38,6 +45,21 @@ export class GameDetailsPage implements OnDestroy {
   get time() { return gameTime(this.game.startAt) + ' · ' + this.game.durationMin + ' min'; }
   get price() { return priceLabel(this.game.price); }
   get distance() { return this.me ? areaDistance(this.me.area, this.game.area) : 0; }
+
+  /* ---- after the game ---- */
+  get canMark() { return !!this.game && canMarkAttendance(this.game, this.auth.uid); }
+  get missed() { return !!this.game && isNoShow(this.game, this.auth.uid); }
+  get rateTotal() { return this.game && this.mine ? rateablePlayers(this.game, this.auth.uid).length : 0; }
+  get rateLeft() { return this.rateTotal ? unratedCount(this.game, this.auth.uid, this.mine) : 0; }
+  get presentCount() { return this.game.playerIds.filter(id => !isNoShow(this.game, id)).length; }
+  get showAfter() { return this.over && (this.canMark || this.rateTotal > 0 || (this.joined && !!this.game.attendance)); }
+  /** 'came' / 'missed' once the host marked attendance. */
+  presence(uid: string): string {
+    const a = this.game.attendance;
+    return !a || a[uid] === undefined ? '' : a[uid] ? 'came' : 'missed';
+  }
+  markAttendance() { this.nav.push(AttendancePage, { id: this.game.id }); }
+  ratePlayers() { this.nav.push(RatePlayersPage, { id: this.game.id }); }
 
   async toggleJoin() {
     if (this.busy) { return; }

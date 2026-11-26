@@ -6,9 +6,9 @@ import 'firebase/storage';
 import { AuthProvider } from './auth';
 import { isHandleTaken, saveWithHandle } from './handles';
 import {
-  Game, Community, Post, UserProfile, Venue, AppNotification, Sport
+  Game, Community, Post, UserProfile, Venue, AppNotification, Sport, Rating
 } from '../models/models';
-import { resizeImage, gameWhen, gameEnded } from './utils';
+import { resizeImage, gameWhen, gameEnded, canMarkAttendance, rateablePlayers } from './utils';
 
 const FV = () => firebase.firestore.FieldValue;
 
@@ -99,9 +99,68 @@ export class DataProvider {
   }
 
   async cancelGame(game: Game) {
+    if (gameEnded(game)) { throw new Error('A finished game cannot be cancelled.'); }
     await this.db.collection('games').doc(game.id).delete();
     game.playerIds.filter(i => i !== game.hostId).forEach(uid =>
       this.notify(uid, { type: 'info', text: game.title + ' (' + gameWhen(game.startAt) + ') was cancelled by the host.' }));
+  }
+
+  /* ---------- attendance & ratings ---------- */
+  /** Host only, after the game. Can be saved again to correct a mistake. */
+  async saveAttendance(gameId: string, attendance: { [uid: string]: boolean }) {
+    const me = this.me;
+    const ref = this.db.collection('games').doc(gameId);
+    let before: Game;
+    await this.db.runTransaction(async tx => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) { throw new Error('This game no longer exists.'); }
+      before = { id: gameId, ...snap.data() } as Game;
+      if (!canMarkAttendance(before, me.uid)) { throw new Error('Only the host can mark attendance, after the game has finished.'); }
+      const full: { [uid: string]: boolean } = {};
+      before.playerIds.forEach(id => full[id] = attendance[id] !== false);
+      attendance = full;
+      tx.update(ref, { attendance: full, attendanceAt: FV().serverTimestamp() });
+    });
+    // tell the players whose record is new or changed
+    before.playerIds
+      .filter(id => id !== me.uid && (!before.attendance || before.attendance[id] !== attendance[id]))
+      .forEach(id => this.notify(id, {
+        type: 'attendance', link: { page: 'game', id: gameId },
+        text: attendance[id]
+          ? 'Attendance is in for ' + before.title + '. Rate the players you played with.'
+          : 'You were marked as a no-show for ' + before.title + '.'
+      }));
+  }
+
+  /** The ratings I gave (nobody else can read them). */
+  watchMyRatings() { return this.watchQuery<Rating>(this.db.collection('ratings').where('raterId', '==', this.auth.uid)); }
+
+  /** Creates or changes my rating of a team mate, keeping their profile totals in the same transaction. */
+  async ratePlayer(game: Game, ratedId: string, stars: number) {
+    const me = this.me;
+    if (!rateablePlayers(game, me.uid).some(p => p.uid === ratedId)) { throw new Error('You can only rate players you played with.'); }
+    const id = game.id + '_' + me.uid + '_' + ratedId;
+    const ratingRef = this.db.collection('ratings').doc(id);
+    const userRef = this.db.collection('users').doc(ratedId);
+    let isNew = false;
+    await this.db.runTransaction(async tx => {
+      const old = await tx.get(ratingRef);
+      const user = await tx.get(userRef);
+      if (!user.exists) { throw new Error('This player no longer exists.'); }
+      isNew = !old.exists;
+      if (old.exists && old.data().stars === stars) { return; }
+      const u = user.data() as UserProfile;
+      const now = FV().serverTimestamp();
+      if (old.exists) { tx.update(ratingRef, { stars, updatedAt: now }); }
+      else { tx.set(ratingRef, { gameId: game.id, raterId: me.uid, ratedId, stars, createdAt: now, updatedAt: now }); }
+      tx.update(userRef, {
+        ratingSum: (u.ratingSum || 0) + stars - (old.exists ? old.data().stars : 0),
+        ratingCount: (u.ratingCount || 0) + (old.exists ? 0 : 1),
+        lastRatingId: id
+      });
+    });
+    // anonymous on purpose: the text never says who rated or for which game
+    if (isNew) { this.notify(ratedId, { type: 'rating', text: 'You received a new player rating ⭐', link: { page: 'profile', id: ratedId } }); }
   }
 
   /* ---------- venues ---------- */
@@ -323,14 +382,14 @@ export class DataProvider {
       return firebase.firestore.Timestamp.fromDate(d);
     };
     const seedUsers: any[] = [
-      { uid: 'seed_yusuf', name: 'Yusuf Al-Khalifa', handle: 'yusuf.fc', area: 'Isa Town', level: 'Advanced', sports: ['Football'], rating: 4.9 },
-      { uid: 'seed_mariam', name: 'Mariam Al-Sayed', handle: 'mariam.padel', area: 'Amwaj', level: 'Intermediate', sports: ['Padel', 'Volleyball'], rating: 4.9 },
-      { uid: 'seed_sara', name: 'Sara Al-Mannai', handle: 'sara.m', area: 'Muharraq', level: 'Intermediate', sports: ['Volleyball', 'Padel'], rating: 4.7 },
-      { uid: 'seed_jassim', name: 'Jassim Rashid', handle: 'jassim.hoops', area: 'Juffair', level: 'Advanced', sports: ['Basketball'], rating: 4.8 },
-      { uid: 'seed_khalid', name: 'Khalid Fakhro', handle: 'khalid.f', area: 'Riffa', level: 'Advanced', sports: ['Padel'], rating: 4.6 },
-      { uid: 'seed_ahmed', name: 'Ahmed Janahi', handle: 'ahmed.j', area: 'Seef', level: 'Beginner', sports: ['Football'], rating: 4.5 },
-      { uid: 'seed_layla', name: 'Layla Buali', handle: 'layla.b', area: 'Manama', level: 'Beginner', sports: ['Padel', 'Basketball'], rating: 4.6 },
-      { uid: 'seed_hasan', name: 'Hasan Mirza', handle: 'hasan.m', area: 'Manama', level: 'Intermediate', sports: ['Football', 'Basketball'], rating: 4.4 }
+      { uid: 'seed_yusuf', name: 'Yusuf Al-Khalifa', handle: 'yusuf.fc', area: 'Isa Town', level: 'Advanced', sports: ['Football'] },
+      { uid: 'seed_mariam', name: 'Mariam Al-Sayed', handle: 'mariam.padel', area: 'Amwaj', level: 'Intermediate', sports: ['Padel', 'Volleyball'] },
+      { uid: 'seed_sara', name: 'Sara Al-Mannai', handle: 'sara.m', area: 'Muharraq', level: 'Intermediate', sports: ['Volleyball', 'Padel'] },
+      { uid: 'seed_jassim', name: 'Jassim Rashid', handle: 'jassim.hoops', area: 'Juffair', level: 'Advanced', sports: ['Basketball'] },
+      { uid: 'seed_khalid', name: 'Khalid Fakhro', handle: 'khalid.f', area: 'Riffa', level: 'Advanced', sports: ['Padel'] },
+      { uid: 'seed_ahmed', name: 'Ahmed Janahi', handle: 'ahmed.j', area: 'Seef', level: 'Beginner', sports: ['Football'] },
+      { uid: 'seed_layla', name: 'Layla Buali', handle: 'layla.b', area: 'Manama', level: 'Beginner', sports: ['Padel', 'Basketball'] },
+      { uid: 'seed_hasan', name: 'Hasan Mirza', handle: 'hasan.m', area: 'Manama', level: 'Intermediate', sports: ['Football', 'Basketball'] }
     ];
     const u = (id: string) => seedUsers.filter(x => x.uid === id)[0];
     const ref = (id: string) => ({ uid: id, name: u(id).name, photoURL: '' });
@@ -338,7 +397,7 @@ export class DataProvider {
     const batch = this.db.batch();
     seedUsers.forEach(s => batch.set(this.db.collection('users').doc(s.uid), {
       ...s, email: '', bio: '', photoURL: '', followingIds: [], followersCount: 100 + Math.floor(Math.random() * 200),
-      gamesPlayed: 30, gamesAttended: 29, seed: true, createdAt: FV().serverTimestamp()
+      seed: true, createdAt: FV().serverTimestamp()
     }));
 
     const venues: Venue[] = [

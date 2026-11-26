@@ -4,8 +4,12 @@ import { Subscription } from 'rxjs/Subscription';
 import { AuthProvider } from '../../providers/auth';
 import { DataProvider } from '../../providers/data';
 import { UiProvider } from '../../providers/ui';
-import { Game, Post, UserProfile, SPORTS, AppNotification } from '../../models/models';
-import { areaDistance, gameEnded, gameWhen, priceLabel, sportInfo, spotsLeft } from '../../providers/utils';
+import { Game, Post, UserProfile, SPORTS, AppNotification, RatingMap } from '../../models/models';
+import {
+  areaDistance, gameEnded, gameWhen, pendingTask, priceLabel, ratingMap, sportInfo, spotsLeft, toDate
+} from '../../providers/utils';
+import { AttendancePage } from '../attendance/attendance';
+import { RatePlayersPage } from '../rate-players/rate-players';
 import { GameDetailsPage } from '../game-details/game-details';
 import { MyGamesPage } from '../my-games/my-games';
 import { NotificationsPage } from '../notifications/notifications';
@@ -22,6 +26,8 @@ export class HomePage implements OnDestroy {
   posts: Post[] = [];
   unread = 0;
   loading = true;
+  private played: Game[] = [];
+  private mine: RatingMap = null;
   private subs: Subscription[] = [];
 
   constructor(private nav: NavController, private app: App, private auth: AuthProvider,
@@ -32,6 +38,8 @@ export class HomePage implements OnDestroy {
     this.subs.push(this.data.watchUpcomingGames().subscribe(g => {
       this.games = g; this.loading = false; this.recompute();
     }, e => { this.loading = false; this.ui.toast(AuthProvider.message(e), 'error'); }));
+    this.subs.push(this.data.watchMyGames(this.auth.uid).subscribe(g => this.played = g, () => { }));
+    this.subs.push(this.data.watchMyRatings().subscribe(r => this.mine = ratingMap(r), () => { }));
     this.subs.push(this.data.watchPosts().subscribe(p => { this.posts = p; }, () => { }));
     this.subs.push(this.data.watchNotifications(this.auth.uid).subscribe(
       (n: AppNotification[]) => { this.unread = n.filter(x => !x.read).length; }, () => { }));
@@ -72,6 +80,19 @@ export class HomePage implements OnDestroy {
   when(g: Game) { return gameWhen(g.startAt); }
   price(g: Game) { return priceLabel(g.price); }
   emoji(g: Game) { return sportInfo(g.sport).emoji; }
+
+  /** Games of the last two weeks that still need my attendance marks or ratings, newest first. */
+  get todos(): { game: Game; task: string }[] {
+    const since = Date.now() - 14 * 86400000;
+    return this.played
+      .filter(g => toDate(g.startAt).getTime() > since)
+      .map(game => ({ game, task: pendingTask(game, this.auth.uid, this.mine) as string }))
+      .filter(t => !!t.task)
+      .sort((a, b) => toDate(b.game.startAt).getTime() - toDate(a.game.startAt).getTime());
+  }
+  openTodo(t: { game: Game; task: string }) {
+    this.nav.push(t.task === 'attendance' ? AttendancePage : RatePlayersPage, { id: t.game.id });
+  }
 
   private tabs() { return this.nav.parent; }
   goDiscover(sport?: string) {
