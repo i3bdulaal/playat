@@ -16,7 +16,10 @@
       <div class="lc-sub small">{{ ago(n) }}</div>
     </div>
     <span class="unread-dot" *ngIf="!n.read"></span>
+    <button ion-button clear icon-only small color="medium" (click)="remove(n, $event)" aria-label="Delete notification">
+      <ion-icon name="trash"></ion-icon></button>
   </div>
+  <button ion-button block clear color="danger" *ngIf="items.length" (click)="clearAll()">Delete all</button>
   <empty-state *ngIf="!loading && !items.length" icon="notifications-off" title="All caught up"
     text="You'll be notified when players join your games, follow you or comment."></empty-state>
 </ion-content>

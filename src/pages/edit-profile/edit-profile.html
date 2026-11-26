@@ -12,7 +12,11 @@
   </div>
 
   <label class="pa-label">USERNAME</label>
-  <div class="pa-field"><span class="at">@</span><ion-input type="text" [(ngModel)]="handle" maxlength="24" autocapitalize="off"></ion-input></div>
+  <div class="pa-field" [class.invalid]="handleState === 'taken' || handleState === 'invalid'"><span class="at">@</span><ion-input type="text" [(ngModel)]="handle" (ngModelChange)="checkHandle()" maxlength="24" autocapitalize="off"></ion-input></div>
+  <div class="pa-hint" *ngIf="handleState === 'checking'">Checking availability…</div>
+  <div class="pa-hint ok" *ngIf="handleState === 'free'">@{{ cleanedHandle }} is available</div>
+  <div class="pa-error" *ngIf="handleState === 'taken'">@{{ cleanedHandle }} is already taken.</div>
+  <div class="pa-error" *ngIf="handleState === 'invalid'">Use at least 3 English letters or numbers.</div>
 
   <label class="pa-label">BIO</label>
   <div class="pa-field area"><ion-textarea [(ngModel)]="bio" rows="3" maxlength="160" placeholder="Tell players about yourself"></ion-textarea></div>

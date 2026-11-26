@@ -11,6 +11,8 @@
   <div class="cm-row" *ngFor="let c of comments">
     <pa-avatar [name]="c.authorName" [photo]="c.authorPhoto" [size]="34"></pa-avatar>
     <div class="cm-bubble"><b>{{ c.authorName }}</b> <small>{{ ago(c) }}</small><p>{{ c.text }}</p></div>
+    <button ion-button clear icon-only small color="medium" *ngIf="isMine(c)" (click)="remove(c)" aria-label="Delete comment">
+      <ion-icon name="trash"></ion-icon></button>
   </div>
   <empty-state *ngIf="!loading && !comments.length" icon="chatbubbles" title="No comments yet" text="Start the conversation."></empty-state>
 </ion-content>

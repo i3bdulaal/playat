@@ -5,7 +5,7 @@ import { AuthProvider } from '../../providers/auth';
 import { DataProvider } from '../../providers/data';
 import { UiProvider } from '../../providers/ui';
 import { Community, Game, Post, UserProfile } from '../../models/models';
-import { sportInfo, toDate } from '../../providers/utils';
+import { gameEnded, sportInfo, toDate } from '../../providers/utils';
 import { GameDetailsPage } from '../game-details/game-details';
 import { PlayerProfilePage } from '../player-profile/player-profile';
 import { CreateGamePage } from '../create-game/create-game';
@@ -34,7 +34,12 @@ export class CommunityDetailsPage implements OnDestroy {
     this.subs.push(this.data.watchCommunityPosts(id).subscribe(
       p => this.posts = p.sort((a, b) => toDate(b.createdAt).getTime() - toDate(a.createdAt).getTime()), () => { }));
     this.subs.push(this.data.watchCommunityGames(id).subscribe(
-      g => this.games = g.sort((a, b) => toDate(a.startAt).getTime() - toDate(b.startAt).getTime()), () => { }));
+      g => this.games = g.sort((a, b) => {
+        // upcoming games first (soonest on top), then finished ones (latest on top)
+        const done = Number(gameEnded(a)) - Number(gameEnded(b));
+        const diff = toDate(a.startAt).getTime() - toDate(b.startAt).getTime();
+        return done || (gameEnded(a) ? -diff : diff);
+      }), () => { }));
   }
   ngOnDestroy() { this.subs.forEach(s => s.unsubscribe()); }
 
@@ -60,7 +65,6 @@ export class CommunityDetailsPage implements OnDestroy {
 
   async toggle() {
     if (this.busy) { return; }
-    if (this.isMember && this.isOwner) { this.ui.toast('Owners cannot leave their own community.', 'info'); return; }
     if (this.isMember && !(await this.ui.confirm('Leave community', 'Leave ' + this.community.name + '?', 'Leave', true))) { return; }
     this.busy = true;
     try {
@@ -69,6 +73,19 @@ export class CommunityDetailsPage implements OnDestroy {
         await this.data.joinCommunity(this.community);
         this.ui.toast(this.community.isPrivate ? 'Request sent to the organiser' : 'Welcome to ' + this.community.name, 'success');
       }
+    } catch (e) { this.ui.toast(AuthProvider.message(e), 'error'); }
+    finally { this.busy = false; }
+  }
+
+  async remove() {
+    if (this.busy) { return; }
+    const c = this.community;
+    if (!(await this.ui.confirm('Delete community', 'Delete ' + c.name + '? All members will be removed. Posts and games stay, without the community. This cannot be undone.', 'Delete', true))) { return; }
+    this.busy = true;
+    try {
+      await this.data.deleteCommunity(c);
+      this.ui.toast('Community deleted', 'info');
+      this.nav.pop();
     } catch (e) { this.ui.toast(AuthProvider.message(e), 'error'); }
     finally { this.busy = false; }
   }

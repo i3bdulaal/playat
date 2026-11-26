@@ -5,7 +5,7 @@ import { AuthProvider } from '../../providers/auth';
 import { DataProvider } from '../../providers/data';
 import { UiProvider } from '../../providers/ui';
 import { Game, Post, UserProfile, SPORTS, AppNotification } from '../../models/models';
-import { areaDistance, gameWhen, priceLabel, sportInfo, spotsLeft } from '../../providers/utils';
+import { areaDistance, gameEnded, gameWhen, priceLabel, sportInfo, spotsLeft } from '../../providers/utils';
 import { GameDetailsPage } from '../game-details/game-details';
 import { MyGamesPage } from '../my-games/my-games';
 import { NotificationsPage } from '../notifications/notifications';
@@ -42,7 +42,8 @@ export class HomePage implements OnDestroy {
   private recompute() {
     const me = this.me;
     if (!me) { return; }
-    const upcoming = this.games.filter(g => g.playerIds.indexOf(me.uid) > -1);
+    const open = this.games.filter(g => !gameEnded(g));
+    const upcoming = open.filter(g => g.playerIds.indexOf(me.uid) > -1);
     this.myUpcoming = upcoming;
     const score = (g: Game) => {
       let s = 0;
@@ -51,7 +52,7 @@ export class HomePage implements OnDestroy {
       s -= areaDistance(me.area, g.area) / 5;
       return s;
     };
-    this.recommended = this.games
+    this.recommended = open
       .filter(g => g.playerIds.indexOf(me.uid) === -1 && spotsLeft(g) > 0)
       .sort((a, b) => score(b) - score(a)).slice(0, 6);
   }

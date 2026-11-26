@@ -33,6 +33,16 @@ export class NotificationsPage implements OnDestroy {
 
   markAll() { this.data.markAllRead(this.auth.uid, this.items).catch(() => { }); }
 
+  remove(n: AppNotification, ev: Event) {
+    ev.stopPropagation();
+    this.data.deleteNotification(this.auth.uid, n.id).catch(e => this.ui.toast(AuthProvider.message(e), 'error'));
+  }
+
+  async clearAll() {
+    if (!(await this.ui.confirm('Delete all notifications', 'All your notifications will be removed permanently.', 'Delete all', true))) { return; }
+    this.data.clearNotifications(this.auth.uid).catch(e => this.ui.toast(AuthProvider.message(e), 'error'));
+  }
+
   open(n: AppNotification) {
     this.data.markAllRead(this.auth.uid, [n]).catch(() => { });
     if (!n.link) { return; }

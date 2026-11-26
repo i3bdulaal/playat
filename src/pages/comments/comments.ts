@@ -27,6 +27,14 @@ export class CommentsPage implements OnDestroy {
   ago(c: any) { return c.createdAt ? timeAgo(c.createdAt) : 'now'; }
   close() { this.view.dismiss(); }
 
+  isMine(c: any) { return c.authorId === this.auth.uid; }
+
+  async remove(c: any) {
+    if (!(await this.ui.confirm('Delete comment', 'This comment will be removed permanently.', 'Delete', true))) { return; }
+    try { await this.data.deleteComment(this.post.id, c.id); }
+    catch (e) { this.ui.toast(AuthProvider.message(e), 'error'); }
+  }
+
   async send() {
     const t = this.text.trim();
     if (!t || this.busy) { return; }

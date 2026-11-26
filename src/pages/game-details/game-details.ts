@@ -5,9 +5,10 @@ import { AuthProvider } from '../../providers/auth';
 import { DataProvider } from '../../providers/data';
 import { UiProvider } from '../../providers/ui';
 import { Game, UserProfile } from '../../models/models';
-import { areaDistance, gameDay, gameTime, priceLabel, spotsLeft, toDate } from '../../providers/utils';
+import { areaDistance, gameDay, gameEnded, gameTime, priceLabel, spotsLeft } from '../../providers/utils';
 import { PlayerProfilePage } from '../player-profile/player-profile';
 import { CommunityDetailsPage } from '../community-details/community-details';
+import { APP_URL } from '../../app/firebase.config';
 
 @Component({ selector: 'page-game-details', templateUrl: 'game-details.html' })
 export class GameDetailsPage implements OnDestroy {
@@ -31,7 +32,7 @@ export class GameDetailsPage implements OnDestroy {
   get joined() { return !!this.game && this.game.playerIds.indexOf(this.auth.uid) > -1; }
   get isHost() { return !!this.game && this.game.hostId === this.auth.uid; }
   get full() { return !!this.game && spotsLeft(this.game) === 0; }
-  get over() { return !!this.game && toDate(this.game.startAt).getTime() < Date.now() - 2 * 3600 * 1000; }
+  get over() { return !!this.game && gameEnded(this.game); }
   get pct() { return this.game ? Math.min(100, (this.game.playerIds.length / this.game.maxPlayers) * 100) : 0; }
   get day() { return gameDay(this.game.startAt); }
   get time() { return gameTime(this.game.startAt) + ' · ' + this.game.durationMin + ' min'; }
@@ -59,13 +60,24 @@ export class GameDetailsPage implements OnDestroy {
   }
 
   async share() {
-    const text = this.game.title + ' · ' + this.day + ' ' + gameTime(this.game.startAt) + ' · ' + this.game.venue + ' — join me on PlayAT!';
+    if (!this.game) { return; }
+    const g = this.game;
+    const url = APP_URL + '/?game=' + encodeURIComponent(g.id);
+    const text = [
+      g.title + ' — join me on PlayAT!',
+      '🏅 ' + g.sport + ' · ' + g.level,
+      '📅 ' + this.day + ' · ' + this.time,
+      '📍 ' + g.venue + ', ' + g.area,
+      '💰 ' + this.price,
+      '👥 ' + g.playerIds.length + '/' + g.maxPlayers + ' players'
+    ].join('\n');
     const nav: any = navigator;
-    try {
-      if (nav.share) { await nav.share({ title: this.game.title, text }); return; }
-      if (nav.clipboard) { await nav.clipboard.writeText(text); this.ui.toast('Game details copied', 'success'); return; }
-    } catch (e) { return; }
-    this.ui.alert('Share', text);
+    if (nav.share) {
+      try { await nav.share({ title: g.title, text, url }); return; }
+      catch (e) { if (e && e.name === 'AbortError') { return; } }
+    }
+    try { await nav.clipboard.writeText(text + '\n' + url); this.ui.toast('Game link and details copied', 'success'); }
+    catch (e) { this.ui.alert('Share', text.replace(/\n/g, '<br>') + '<br>' + url); }
   }
 
   openPlayer(uid: string) {

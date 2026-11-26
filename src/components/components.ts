@@ -6,19 +6,20 @@ import { DataProvider } from '../providers/data';
 import { UiProvider } from '../providers/ui';
 import { CommentsPage } from '../pages/comments/comments';
 import {
-  sportInfo, gameWhen, spotsLeft, priceLabel, areaDistance, initials, timeAgo
+  sportInfo, gameWhen, gameEnded, spotsLeft, priceLabel, areaDistance, initials, timeAgo
 } from '../providers/utils';
 
 /** Round avatar: shows the photo, or the user's initials. */
 @Component({
   selector: 'pa-avatar',
   template: `<div class="pa-avatar" [style.width.px]="size" [style.height.px]="size" [style.font-size.px]="size * 0.38">
-      <img *ngIf="photo" [src]="photo"><span *ngIf="!photo">{{ ini }}</span></div>`
+      <img *ngIf="photo && photo !== broken" [src]="photo" (error)="broken = photo"><span *ngIf="!photo || photo === broken">{{ ini }}</span></div>`
 })
 export class AvatarComponent {
   @Input() name: string;
   @Input() photo: string;
   @Input() size: number = 40;
+  broken = '';
   get ini() { return initials(this.name); }
 }
 
@@ -37,17 +38,18 @@ export class SportCoverComponent {
 @Component({
   selector: 'game-card',
   template: `
-  <div class="game-card" (click)="open.emit(game)" tappable>
+  <div class="game-card" [class.ended]="ended" (click)="open.emit(game)" tappable>
     <sport-cover [sport]="game.sport" [height]="92" class="gc-thumb"></sport-cover>
     <div class="gc-body">
       <div class="gc-top">
         <span class="gc-sport">{{ game.sport | uppercase }}</span>
-        <span class="gc-meta" *ngIf="status">{{ status }}</span>
-        <span class="gc-meta" *ngIf="!status && distance">{{ distance }} km</span>
+        <span class="gc-meta finished" *ngIf="ended">Finished</span>
+        <span class="gc-meta" *ngIf="!ended && status">{{ status }}</span>
+        <span class="gc-meta" *ngIf="!ended && !status && distance">{{ distance }} km</span>
       </div>
       <div class="gc-title">{{ game.title }}</div>
       <div class="gc-when"><ion-icon name="time"></ion-icon> {{ when }} · {{ game.area }}</div>
-      <div class="gc-bar">
+      <div class="gc-bar" *ngIf="!ended">
         <div class="progress"><div [style.width.%]="pct"></div></div>
         <span class="gc-left">{{ left > 0 ? left + ' left' : 'Full' }}</span>
       </div>
@@ -60,6 +62,7 @@ export class GameCardComponent {
   @Output() open = new EventEmitter<Game>();
   constructor(private auth: AuthProvider) { }
   get when() { return gameWhen(this.game.startAt); }
+  get ended() { return gameEnded(this.game); }
   get left() { return spotsLeft(this.game); }
   get pct() { return Math.min(100, ((this.game.playerIds || []).length / this.game.maxPlayers) * 100); }
   get distance() {
@@ -133,8 +136,8 @@ export class PostCardComponent {
     </div>
     <p class="pf-bio" *ngIf="user.bio">{{ user.bio }}</p>
     <div class="pf-row">
-      <div class="pf-follow"><b>{{ user.followersCount || 0 }}</b><span>Followers</span></div>
-      <div class="pf-follow"><b>{{ (user.followingIds || []).length }}</b><span>Following</span></div>
+      <div class="pf-follow" (click)="followersTap.emit()" tappable><b>{{ user.followersCount || 0 }}</b><span>Followers</span></div>
+      <div class="pf-follow" (click)="followingTap.emit()" tappable><b>{{ (user.followingIds || []).length }}</b><span>Following</span></div>
       <div class="pf-actions"><ng-content></ng-content></div>
     </div>
     <div class="stat-row">
@@ -164,6 +167,8 @@ export class ProfileCardComponent {
   @Input() gamesCount: number = 0;
   @Input() editable: boolean = false;
   @Output() avatarTap = new EventEmitter<void>();
+  @Output() followersTap = new EventEmitter<void>();
+  @Output() followingTap = new EventEmitter<void>();
   get reliability(): number | null {
     return this.user && this.user.gamesPlayed ? Math.round((this.user.gamesAttended / this.user.gamesPlayed) * 100) : null;
   }

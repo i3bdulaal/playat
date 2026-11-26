@@ -9,7 +9,8 @@
 
 <ion-content class="tab-page">
   <input #file type="file" accept="image/*" hidden (change)="changePhoto($event)">
-  <profile-card [user]="me" [gamesCount]="games.length" [editable]="true" (avatarTap)="file.click()">
+  <profile-card [user]="me" [gamesCount]="games.length" [editable]="true" (avatarTap)="photoMenu(file)"
+    (followersTap)="openFollows('followers')" (followingTap)="openFollows('following')">
     <button ion-button small round class="btn-small" (click)="openMyGames()"><ion-icon name="calendar" start></ion-icon> My Games</button>
   </profile-card>
   <button ion-button block round outline class="btn-outline mt" (click)="edit()"><ion-icon name="create" start></ion-icon> Edit profile</button>
@@ -24,7 +25,7 @@
     <empty-state *ngIf="!posts.length" icon="images" title="No posts yet" text="Share a moment from the + button."></empty-state>
   </div>
   <div *ngIf="segment === 'history'">
-    <game-card *ngFor="let g of past" [game]="g" status="Played" (open)="openGame($event)"></game-card>
+    <game-card *ngFor="let g of past" [game]="g" (open)="openGame($event)"></game-card>
     <empty-state *ngIf="!past.length" icon="time" title="No past games" text="Games you played will be listed here."></empty-state>
   </div>
   <div class="nav-clearance"></div>

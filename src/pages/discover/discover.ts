@@ -5,7 +5,7 @@ import { AuthProvider } from '../../providers/auth';
 import { DataProvider } from '../../providers/data';
 import { UiProvider } from '../../providers/ui';
 import { AREAS, Community, Game, LEVELS, SPORTS, UserProfile, Venue } from '../../models/models';
-import { sportInfo } from '../../providers/utils';
+import { gameEnded, sportInfo } from '../../providers/utils';
 import { GameDetailsPage } from '../game-details/game-details';
 import { PlayerProfilePage } from '../player-profile/player-profile';
 import { CommunityDetailsPage } from '../community-details/community-details';
@@ -63,7 +63,7 @@ export class DiscoverPage implements OnDestroy {
   }
 
   get fGames(): Game[] {
-    return this.games.filter(g =>
+    return this.games.filter(g => !gameEnded(g) &&
       (!this.sport || g.sport === this.sport) && (!this.level || g.level === this.level) &&
       (!this.area || g.area === this.area) && (!this.venueFilter || g.venue === this.venueFilter) &&
       this.q(g.title, g.venue, g.area, g.sport));

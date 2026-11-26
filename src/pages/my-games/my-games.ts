@@ -5,7 +5,7 @@ import { AuthProvider } from '../../providers/auth';
 import { DataProvider } from '../../providers/data';
 import { UiProvider } from '../../providers/ui';
 import { Game } from '../../models/models';
-import { toDate } from '../../providers/utils';
+import { gameEnded, toDate } from '../../providers/utils';
 import { GameDetailsPage } from '../game-details/game-details';
 import { CreateGamePage } from '../create-game/create-game';
 
@@ -25,15 +25,14 @@ export class MyGamesPage implements OnDestroy {
   }
   ngOnDestroy() { this.subs.forEach(s => s.unsubscribe()); }
 
-  private isPast(g: Game) { return toDate(g.startAt).getTime() < Date.now() - 2 * 3600 * 1000; }
   private byDate(a: Game, b: Game) { return toDate(a.startAt).getTime() - toDate(b.startAt).getTime(); }
 
-  get upcoming() { return this.joined.filter(g => !this.isPast(g)).sort(this.byDate); }
-  get hosting() { return this.hosted.filter(g => !this.isPast(g)).sort(this.byDate); }
-  get past() { return this.joined.filter(g => this.isPast(g)).sort((a, b) => this.byDate(b, a)); }
+  get upcoming() { return this.joined.filter(g => !gameEnded(g)).sort(this.byDate); }
+  get hosting() { return this.hosted.filter(g => !gameEnded(g)).sort(this.byDate); }
+  get past() { return this.joined.filter(g => gameEnded(g)).sort((a, b) => this.byDate(b, a)); }
   get list() { return this.segment === 'upcoming' ? this.upcoming : this.segment === 'hosting' ? this.hosting : this.past; }
 
-  status(g: Game) { return g.hostId === this.auth.uid ? 'Hosting' : this.isPast(g) ? 'Played' : 'Joined'; }
+  status(g: Game) { return g.hostId === this.auth.uid ? 'Hosting' : 'Joined'; }
   open(g: Game) { this.nav.push(GameDetailsPage, { id: g.id }); }
   host() { this.nav.push(CreateGamePage); }
 }

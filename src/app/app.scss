@@ -2279,3 +2279,14 @@ ion-searchbar.inline-search { background: transparent !important; .searchbar-inp
 .floating-tabs .tabbar .tab-button { color: #5d695f; }
 .floating-tabs .tabbar .tab-button[aria-selected=true] { color: $pa-primary; }
 .floating-tabs .tabbar .tab-button .tab-button-text { font-size: 11px; }
+
+// ---------- finished games ----------
+.game-card.ended .sport-cover { filter: grayscale(1); opacity: .7; }
+.game-card .gc-meta.finished { background: $pa-border; color: $pa-fg; border-radius: 10px; padding: 2px 8px; font-weight: 800; }
+.finished-banner {
+  display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 12px 14px;
+  border-radius: 18px; background: $pa-fg; color: #fff; font-weight: 800; font-size: 14px;
+}
+
+// ---------- username hint ----------
+.pa-hint { font-size: 12px; font-weight: 600; color: $pa-muted; margin: 6px 4px 0; &.ok { color: $pa-forest; } }

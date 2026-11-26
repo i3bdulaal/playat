@@ -10,7 +10,7 @@ import 'firebase/firestore';
 import 'firebase/storage';
 import { FIREBASE_CONFIG } from '../app/firebase.config';
 import { UserProfile, Sport, Level } from '../models/models';
-import { slugHandle } from './utils';
+import { createProfile, reserveExistingHandle } from './handles';
 
 @Injectable()
 export class AuthProvider {
@@ -19,6 +19,7 @@ export class AuthProvider {
   profile: UserProfile | null = null;
   profile$ = new BehaviorSubject<UserProfile | null>(null);
   private unsubProfile: () => void;
+  private reservedFor = '';
 
   constructor() {
     if (!firebase.apps.length) {
@@ -42,8 +43,8 @@ export class AuthProvider {
               if (this.registering) { return; }
               // account without a profile document (e.g. created in the console): create a default one
               const name = user.displayName || (user.email || 'Player').split('@')[0];
-              firebase.firestore().collection('users').doc(user.uid).set({
-                uid: user.uid, name, handle: slugHandle(name) + '.' + user.uid.substr(0, 3).toLowerCase(),
+              createProfile(user.uid, {
+                uid: user.uid, name,
                 email: user.email || '', bio: '', area: 'Manama', level: 'Intermediate', sports: ['Football'],
                 photoURL: user.photoURL || '', followingIds: [], followersCount: 0, gamesPlayed: 0,
                 gamesAttended: 0, rating: 0, createdAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -52,6 +53,10 @@ export class AuthProvider {
             }
             this.profile = { uid: snap.id, ...snap.data() } as UserProfile;
             this.profile$.next(this.profile);
+            if (this.reservedFor !== snap.id && !this.registering) {
+              this.reservedFor = snap.id;
+              reserveExistingHandle(snap.id, this.profile.handle).catch(() => { });
+            }
           }, () => { });
       } else {
         this.profile = null;
@@ -88,7 +93,7 @@ export class AuthProvider {
     const profile: UserProfile = {
       uid: user.uid,
       name: data.name.trim(),
-      handle: slugHandle(data.name) + '.' + user.uid.substr(0, 3).toLowerCase(),
+      handle: '',   // assigned by createProfile
       email: user.email,
       bio: '',
       area: data.area,
@@ -102,7 +107,7 @@ export class AuthProvider {
       rating: 0,
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     };
-    await firebase.firestore().collection('users').doc(user.uid).set(profile);
+    await createProfile(user.uid, profile);
     return user;
   }
 

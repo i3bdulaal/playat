@@ -6,9 +6,22 @@ export class UiProvider {
   private loader: Loading;
   /** Sport chosen on the home screen, consumed by the Discover tab. */
   pendingSport: string | null = null;
+  /** Game from a shared link (?game=ID), opened once the player is signed in. */
+  private pendingGame = (/[?&]game=([A-Za-z0-9_-]+)/.exec(location.search) || [])[1] || '';
 
   constructor(private toastCtrl: ToastController, private loadingCtrl: LoadingController,
     private alertCtrl: AlertController) { }
+
+  /** Returns the shared game id once, and removes it from the address bar. */
+  takePendingGame(): string {
+    const id = this.pendingGame;
+    this.pendingGame = '';
+    if (id) {
+      const query = location.search.replace(/([?&])game=[^&]*&?/, '$1').replace(/[?&]$/, '');
+      history.replaceState(history.state, '', location.pathname + query + location.hash);
+    }
+    return id;
+  }
 
   toast(message: string, kind: 'success' | 'error' | 'info' = 'info') {
     this.toastCtrl.create({

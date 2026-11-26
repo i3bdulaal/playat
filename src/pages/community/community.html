@@ -70,7 +70,7 @@
         <div class="lc-title">{{ c.name }} <ion-icon name="lock" *ngIf="c.isPrivate" class="lock"></ion-icon></div>
         <div class="lc-sub">{{ c.area }} · {{ (c.memberIds || []).length }} {{ (c.memberIds || []).length === 1 ? 'member' : 'members' }}</div>
       </div>
-      <button ion-button small round [outline]="isMember(c) || isPending(c)" class="btn-small" (click)="join(c, $event)">
+      <button ion-button small round [outline]="isMember(c) || isPending(c)" class="btn-small" *ngIf="c.ownerId !== me?.uid" (click)="join(c, $event)">
         {{ isMember(c) ? 'Joined' : isPending(c) ? 'Requested' : (c.isPrivate ? 'Request access' : 'Join') }}</button>
     </div>
     <empty-state *ngIf="!filtered.length" icon="people" title="No communities" text="Start one with the + button."></empty-state>

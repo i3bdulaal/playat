@@ -39,6 +39,11 @@ export function spotsLeft(g: Game): number {
   return Math.max(0, g.maxPlayers - (g.playerIds || []).length);
 }
 
+/** A game is finished once its start time plus its duration has passed. */
+export function gameEnded(g: Game): boolean {
+  return toDate(g.startAt).getTime() + (g.durationMin || 90) * 60000 <= Date.now();
+}
+
 export function priceLabel(p: number): string { return p > 0 ? 'BD ' + p : 'Free'; }
 
 function haversine(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -105,5 +110,10 @@ export function resizeImage(file: File, maxSide: number = 1280, quality: number 
 }
 
 export function slugHandle(name: string): string {
-  return (name || 'player').toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '') || 'player';
+  return cleanHandle(name) || 'player';
+}
+
+/** Lowercase letters, digits and dots only. Empty when nothing usable was typed. */
+export function cleanHandle(text: string): string {
+  return (text || '').toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '');
 }

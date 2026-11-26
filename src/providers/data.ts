@@ -4,10 +4,11 @@ import firebase from 'firebase/app';
 import 'firebase/firestore';
 import 'firebase/storage';
 import { AuthProvider } from './auth';
+import { isHandleTaken, saveWithHandle } from './handles';
 import {
   Game, Community, Post, UserProfile, Venue, AppNotification, Sport
 } from '../models/models';
-import { resizeImage, gameWhen } from './utils';
+import { resizeImage, gameWhen, gameEnded } from './utils';
 
 const FV = () => firebase.firestore.FieldValue;
 
@@ -33,7 +34,7 @@ export class DataProvider {
 
   /* ---------- games ---------- */
   watchUpcomingGames(): Observable<Game[]> {
-    const from = firebase.firestore.Timestamp.fromMillis(Date.now() - 2 * 3600 * 1000);
+    const from = firebase.firestore.Timestamp.fromMillis(Date.now() - 12 * 3600 * 1000);   // callers drop finished games
     return this.watchQuery<Game>(this.db.collection('games').where('startAt', '>=', from).orderBy('startAt', 'asc').limit(100));
   }
   watchGame(id: string) { return this.watchDoc<Game>(this.db.collection('games').doc(id)); }
@@ -65,6 +66,7 @@ export class DataProvider {
       if (!snap.exists) { throw new Error('This game no longer exists.'); }
       game = snap.data() as Game;
       if (game.playerIds.indexOf(me.uid) > -1) { return; }
+      if (gameEnded(game)) { throw new Error('This game has already finished.'); }
       if (game.playerIds.length >= game.maxPlayers) { throw new Error('This game is full.'); }
       tx.update(ref, {
         playerIds: FV().arrayUnion(me.uid),
@@ -84,6 +86,7 @@ export class DataProvider {
       const snap = await tx.get(ref);
       if (!snap.exists) { return; }
       game = snap.data() as Game;
+      if (gameEnded(game)) { throw new Error('This game has already finished.'); }
       if (game.hostId === me.uid) { throw new Error('Hosts cannot leave their own game. Cancel it instead.'); }
       tx.update(ref, {
         playerIds: game.playerIds.filter(i => i !== me.uid),
@@ -130,6 +133,7 @@ export class DataProvider {
   }
   async leaveCommunity(c: Community) {
     const me = this.me;
+    if (c.ownerId === me.uid) { throw new Error('Owners cannot leave their own community. Delete it instead.'); }
     await this.db.collection('communities').doc(c.id).update({
       memberIds: FV().arrayRemove(me.uid), pendingIds: FV().arrayRemove(me.uid)
     });
@@ -144,11 +148,28 @@ export class DataProvider {
     await this.db.collection('communities').doc(c.id).update({ pendingIds: FV().arrayRemove(uid) });
   }
 
+  /** Owner only. Posts and games stay, they are just unlinked from the deleted community. */
+  async deleteCommunity(c: Community) {
+    const [posts, games] = await Promise.all(['posts', 'games'].map(name =>
+      this.db.collection(name).where('communityId', '==', c.id).get()));
+    const linked = posts.docs.concat(games.docs);
+    for (let i = 0; i < linked.length; i += 400) {
+      const batch = this.db.batch();
+      linked.slice(i, i + 400).forEach(d =>
+        batch.update(d.ref, { communityId: FV().delete(), communityName: FV().delete() }));
+      await batch.commit();
+    }
+    await this.db.collection('communities').doc(c.id).delete();
+    (c.memberIds || []).filter(id => id !== c.ownerId).forEach(uid =>
+      this.notify(uid, { type: 'info', text: c.name + ' was deleted by its organiser.' }));
+  }
+
   /* ---------- users ---------- */
   watchPlayers() { return this.watchQuery<UserProfile>(this.db.collection('users').limit(100)); }
   watchUser(uid: string) { return this.watchDoc<UserProfile>(this.db.collection('users').doc(uid)); }
-  async getUsers(uids: string[]): Promise<UserProfile[]> {
-    const snaps = await Promise.all(uids.slice(0, 40).map(id => this.db.collection('users').doc(id).get()));
+  watchFollowers(uid: string) { return this.watchQuery<UserProfile>(this.db.collection('users').where('followingIds', 'array-contains', uid)); }
+  async getUsers(uids: string[], max: number = 40): Promise<UserProfile[]> {
+    const snaps = await Promise.all(uids.slice(0, max).map(id => this.db.collection('users').doc(id).get()));
     return snaps.filter(s => s.exists).map(s => ({ uid: s.id, ...s.data() } as UserProfile));
   }
 
@@ -164,10 +185,37 @@ export class DataProvider {
     await this.db.collection('users').doc(target.uid).update({ followersCount: FV().increment(-1) });
   }
 
+  isHandleTaken(handle: string) { return isHandleTaken(handle, this.auth.uid); }
+
   async updateProfile(data: Partial<UserProfile>) {
-    await this.db.collection('users').doc(this.auth.uid).update(data);
+    if (data.handle) {
+      await saveWithHandle(this.auth.uid, data.handle, this.me ? this.me.handle : '',
+        (tx, ref) => tx.update(ref, data as any));
+    } else {
+      await this.db.collection('users').doc(this.auth.uid).update(data);
+    }
     const u = firebase.auth().currentUser;
     if (u && data.name) { await u.updateProfile({ displayName: data.name }); }
+  }
+
+  /** Back to the default (initials) avatar. */
+  async removeProfilePhoto() {
+    const uid = this.auth.uid;
+    const old = (this.me && this.me.photoURL) || '';
+    await this.updateProfile({ photoURL: '' });
+    // best effort: clear the copies kept on posts and games, then delete the file
+    try {
+      const posts = await this.db.collection('posts').where('authorId', '==', uid).get();
+      await Promise.all(posts.docs.map(d => d.ref.update({ authorPhoto: '' })));
+      const games = await this.db.collection('games').where('playerIds', 'array-contains', uid).get();
+      await Promise.all(games.docs.map(d => this.db.runTransaction(async tx => {
+        const snap = await tx.get(d.ref);
+        if (!snap.exists) { return; }
+        const players = (snap.data() as Game).players.map(p => p.uid === uid ? { ...p, photoURL: '' } : p);
+        tx.update(d.ref, { players });
+      })));
+      if (old.indexOf('firebasestorage') > -1) { await firebase.storage().ref('avatars/' + uid + '.jpg').delete(); }
+    } catch (e) { console.warn('Photo cleanup incomplete', e); }
   }
 
   /* ---------- posts ---------- */
@@ -220,6 +268,14 @@ export class DataProvider {
     }
   }
 
+  async deleteComment(postId: string, commentId: string) {
+    const ref = this.db.collection('posts').doc(postId);
+    const batch = this.db.batch();
+    batch.delete(ref.collection('comments').doc(commentId));
+    batch.update(ref, { commentsCount: FV().increment(-1) });
+    await batch.commit();
+  }
+
   /* ---------- notifications ---------- */
   watchNotifications(uid: string) {
     return this.watchQuery<AppNotification>(
@@ -234,6 +290,19 @@ export class DataProvider {
     items.filter(i => !i.read).forEach(i =>
       batch.update(this.db.collection('users').doc(uid).collection('notifications').doc(i.id), { read: true }));
     await batch.commit();
+  }
+
+  async deleteNotification(uid: string, id: string) {
+    await this.db.collection('users').doc(uid).collection('notifications').doc(id).delete();
+  }
+  /** Deletes every notification, including older ones that are not on screen. */
+  async clearNotifications(uid: string) {
+    const all = (await this.db.collection('users').doc(uid).collection('notifications').get()).docs;
+    for (let i = 0; i < all.length; i += 400) {
+      const batch = this.db.batch();
+      all.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+      await batch.commit();
+    }
   }
 
   /* ---------- storage ---------- */

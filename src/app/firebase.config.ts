@@ -14,3 +14,6 @@ export const FIREBASE_CONFIG = {
   appId: "1:173103088744:web:a04dbb1c9019f21f1627dd",
   measurementId: "G-J2C0GQ5WTZ"
 };
+
+/** Public web address of the app (Firebase Hosting). Used in shared game links. */
+export const APP_URL = 'https://playat-pro.web.app';

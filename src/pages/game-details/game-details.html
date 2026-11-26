@@ -17,6 +17,8 @@
       <h1 class="d-title">{{ game.title }}</h1>
       <span class="d-chip" *ngIf="game.communityName" (click)="openCommunity()" tappable>{{ game.communityName }}</span>
 
+      <div class="finished-banner" *ngIf="over"><ion-icon name="flag"></ion-icon> This game has finished</div>
+
       <div class="tile-grid">
         <div class="tile"><span><ion-icon name="calendar"></ion-icon> Date</span><b>{{ day }}</b></div>
         <div class="tile"><span><ion-icon name="time"></ion-icon> Time</span><b>{{ time }}</b></div>
@@ -42,16 +44,17 @@
       </div>
 
       <div class="cta-row">
-        <button ion-button round class="btn-primary grow" *ngIf="!joined" [disabled]="busy || full || over" (click)="toggleJoin()">
+        <button ion-button round class="btn-soft grow" *ngIf="over" disabled>{{ joined ? 'Finished · You played' : 'Game finished' }}</button>
+        <button ion-button round class="btn-primary grow" *ngIf="!over && !joined" [disabled]="busy || full" (click)="toggleJoin()">
           <ion-spinner name="crescent" *ngIf="busy"></ion-spinner>
-          <span *ngIf="!busy">{{ over ? 'Game finished' : full ? 'Game is full' : 'Join game · ' + price }}</span>
+          <span *ngIf="!busy">{{ full ? 'Game is full' : 'Join game · ' + price }}</span>
         </button>
-        <button ion-button round class="btn-soft grow" *ngIf="joined" [disabled]="busy || isHost || over" (click)="toggleJoin()">
+        <button ion-button round class="btn-soft grow" *ngIf="!over && joined" [disabled]="busy || isHost" (click)="toggleJoin()">
           <ion-icon name="checkmark" start></ion-icon> {{ isHost ? "You're hosting" : "You're in · Leave" }}
         </button>
         <button ion-button round outline class="btn-outline" (click)="share()">Share</button>
       </div>
-      <button ion-button block clear color="danger" *ngIf="isHost" (click)="cancel()">Cancel this game</button>
+      <button ion-button block clear color="danger" *ngIf="isHost && !over" (click)="cancel()">Cancel this game</button>
     </div>
     <div class="nav-clearance"></div>
   </ng-container>

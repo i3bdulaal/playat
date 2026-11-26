@@ -1,6 +1,6 @@
 webpackJsonp([0],{
 
-/***/ 11:
+/***/ 10:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -25,7 +25,19 @@ var UiProvider = /** @class */ (function () {
         this.alertCtrl = alertCtrl;
         /** Sport chosen on the home screen, consumed by the Discover tab. */
         this.pendingSport = null;
+        /** Game from a shared link (?game=ID), opened once the player is signed in. */
+        this.pendingGame = (/[?&]game=([A-Za-z0-9_-]+)/.exec(location.search) || [])[1] || '';
     }
+    /** Returns the shared game id once, and removes it from the address bar. */
+    UiProvider.prototype.takePendingGame = function () {
+        var id = this.pendingGame;
+        this.pendingGame = '';
+        if (id) {
+            var query = location.search.replace(/([?&])game=[^&]*&?/, '$1').replace(/[?&]$/, '');
+            history.replaceState(history.state, '', location.pathname + query + location.hash);
+        }
+        return id;
+    };
     UiProvider.prototype.toast = function (message, kind) {
         if (kind === void 0) { kind = 'info'; }
         this.toastCtrl.create({
@@ -73,19 +85,341 @@ var UiProvider = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 115:
+/***/ 116:
+/***/ (function(module, __webpack_exports__, __webpack_require__) {
+
+"use strict";
+/* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return HANDLE_TAKEN; });
+/* harmony export (immutable) */ __webpack_exports__["c"] = isHandleTaken;
+/* harmony export (immutable) */ __webpack_exports__["e"] = saveWithHandle;
+/* harmony export (immutable) */ __webpack_exports__["b"] = createProfile;
+/* harmony export (immutable) */ __webpack_exports__["d"] = reserveExistingHandle;
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_0_firebase_app__ = __webpack_require__(60);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_0_firebase_app___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_0_firebase_app__);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_firebase_firestore__ = __webpack_require__(115);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__utils__ = __webpack_require__(16);
+var __assign = (this && this.__assign) || function () {
+    __assign = Object.assign || function(t) {
+        for (var s, i = 1, n = arguments.length; i < n; i++) {
+            s = arguments[i];
+            for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p))
+                t[p] = s[p];
+        }
+        return t;
+    };
+    return __assign.apply(this, arguments);
+};
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : new P(function (resolve) { resolve(result.value); }).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+var __generator = (this && this.__generator) || function (thisArg, body) {
+    var _ = { label: 0, sent: function() { if (t[0] & 1) throw t[1]; return t[1]; }, trys: [], ops: [] }, f, y, t, g;
+    return g = { next: verb(0), "throw": verb(1), "return": verb(2) }, typeof Symbol === "function" && (g[Symbol.iterator] = function() { return this; }), g;
+    function verb(n) { return function (v) { return step([n, v]); }; }
+    function step(op) {
+        if (f) throw new TypeError("Generator is already executing.");
+        while (_) try {
+            if (f = 1, y && (t = op[0] & 2 ? y["return"] : op[0] ? y["throw"] || ((t = y["return"]) && t.call(y), 0) : y.next) && !(t = t.call(y, op[1])).done) return t;
+            if (y = 0, t) op = [op[0] & 2, t.value];
+            switch (op[0]) {
+                case 0: case 1: t = op; break;
+                case 4: _.label++; return { value: op[1], done: false };
+                case 5: _.label++; y = op[1]; op = [0]; continue;
+                case 7: op = _.ops.pop(); _.trys.pop(); continue;
+                default:
+                    if (!(t = _.trys, t = t.length > 0 && t[t.length - 1]) && (op[0] === 6 || op[0] === 2)) { _ = 0; continue; }
+                    if (op[0] === 3 && (!t || (op[1] > t[0] && op[1] < t[3]))) { _.label = op[1]; break; }
+                    if (op[0] === 6 && _.label < t[1]) { _.label = t[1]; t = op; break; }
+                    if (t && _.label < t[2]) { _.label = t[2]; _.ops.push(op); break; }
+                    if (t[2]) _.ops.pop();
+                    _.trys.pop(); continue;
+            }
+            op = body.call(thisArg, _);
+        } catch (e) { op = [6, e]; y = 0; } finally { f = t = 0; }
+        if (op[0] & 5) throw op[1]; return { value: op[0] ? op[1] : void 0, done: true };
+    }
+};
+
+
+
+/*
+ * Unique usernames. Every handle is reserved in `usernames/{handle}` = { uid }.
+ * Reservation and profile are written in one transaction, and firestore.rules
+ * rejects a profile that uses a handle reserved by somebody else.
+ */
+var HANDLE_TAKEN = 'This username is already taken. Try another one.';
+var db = function () { return __WEBPACK_IMPORTED_MODULE_0_firebase_app___default.a.firestore(); };
+/** True when another player already uses this handle. */
+function isHandleTaken(handle, uid) {
+    return __awaiter(this, void 0, void 0, function () {
+        var reservation, users;
+        return __generator(this, function (_a) {
+            switch (_a.label) {
+                case 0: return [4 /*yield*/, db().collection('usernames').doc(handle).get()];
+                case 1:
+                    reservation = _a.sent();
+                    if (reservation.exists && reservation.data().uid !== uid) {
+                        return [2 /*return*/, true];
+                    }
+                    return [4 /*yield*/, db().collection('users').where('handle', '==', handle).limit(2).get()];
+                case 2:
+                    users = _a.sent();
+                    return [2 /*return*/, users.docs.some(function (d) { return d.id !== uid; })];
+            }
+        });
+    });
+}
+/**
+ * Reserves `handle` for `uid`, releases `previous`, and runs `write` in the same transaction.
+ * Throws HANDLE_TAKEN when the handle belongs to another player.
+ */
+function saveWithHandle(uid, handle, previous, write) {
+    return __awaiter(this, void 0, void 0, function () {
+        var names, userRef;
+        var _this = this;
+        return __generator(this, function (_a) {
+            switch (_a.label) {
+                case 0: return [4 /*yield*/, isHandleTaken(handle, uid)];
+                case 1:
+                    if (_a.sent()) {
+                        throw new Error(HANDLE_TAKEN);
+                    }
+                    names = db().collection('usernames');
+                    userRef = db().collection('users').doc(uid);
+                    return [4 /*yield*/, db().runTransaction(function (tx) { return __awaiter(_this, void 0, void 0, function () {
+                            var next, old, _a;
+                            return __generator(this, function (_b) {
+                                switch (_b.label) {
+                                    case 0: return [4 /*yield*/, tx.get(names.doc(handle))];
+                                    case 1:
+                                        next = _b.sent();
+                                        if (!(previous && previous !== handle)) return [3 /*break*/, 3];
+                                        return [4 /*yield*/, tx.get(names.doc(previous))];
+                                    case 2:
+                                        _a = _b.sent();
+                                        return [3 /*break*/, 4];
+                                    case 3:
+                                        _a = null;
+                                        _b.label = 4;
+                                    case 4:
+                                        old = _a;
+                                        if (next.exists && next.data().uid !== uid) {
+                                            throw new Error(HANDLE_TAKEN);
+                                        }
+                                        if (!next.exists) {
+                                            tx.set(names.doc(handle), { uid: uid });
+                                        }
+                                        if (old && old.exists && old.data().uid === uid) {
+                                            tx.delete(old.ref);
+                                        }
+                                        write(tx, userRef);
+                                        return [2 /*return*/];
+                                }
+                            });
+                        }); })];
+                case 2:
+                    _a.sent();
+                    return [2 /*return*/];
+            }
+        });
+    });
+}
+/** Creates a new profile with a free handle derived from the name (adds a number if needed). */
+function createProfile(uid, profile) {
+    return __awaiter(this, void 0, void 0, function () {
+        var base, _loop_1, i, state_1;
+        return __generator(this, function (_a) {
+            switch (_a.label) {
+                case 0:
+                    base = Object(__WEBPACK_IMPORTED_MODULE_2__utils__["k" /* slugHandle */])(profile.name) + '.' + uid.substr(0, 3).toLowerCase();
+                    _loop_1 = function (i) {
+                        var handle, e_1;
+                        return __generator(this, function (_a) {
+                            switch (_a.label) {
+                                case 0:
+                                    handle = i === 1 ? base : base + i;
+                                    _a.label = 1;
+                                case 1:
+                                    _a.trys.push([1, 3, , 4]);
+                                    return [4 /*yield*/, saveWithHandle(uid, handle, '', function (tx, ref) { return tx.set(ref, __assign({}, profile, { handle: handle })); })];
+                                case 2:
+                                    _a.sent();
+                                    return [2 /*return*/, { value: void 0 }];
+                                case 3:
+                                    e_1 = _a.sent();
+                                    if (e_1.message !== HANDLE_TAKEN || i >= 20) {
+                                        throw e_1;
+                                    }
+                                    return [3 /*break*/, 4];
+                                case 4: return [2 /*return*/];
+                            }
+                        });
+                    };
+                    i = 1;
+                    _a.label = 1;
+                case 1: return [5 /*yield**/, _loop_1(i)];
+                case 2:
+                    state_1 = _a.sent();
+                    if (typeof state_1 === "object")
+                        return [2 /*return*/, state_1.value];
+                    _a.label = 3;
+                case 3:
+                    i++;
+                    return [3 /*break*/, 1];
+                case 4: return [2 /*return*/];
+            }
+        });
+    });
+}
+/** Reserves the handle of an account created before reservations existed (first one wins). */
+function reserveExistingHandle(uid, handle) {
+    return __awaiter(this, void 0, void 0, function () {
+        var ref, snap;
+        return __generator(this, function (_a) {
+            switch (_a.label) {
+                case 0:
+                    if (!handle || !/^[a-z0-9.]+$/.test(handle)) {
+                        return [2 /*return*/];
+                    }
+                    ref = db().collection('usernames').doc(handle);
+                    return [4 /*yield*/, ref.get()];
+                case 1:
+                    snap = _a.sent();
+                    if (!!snap.exists) return [3 /*break*/, 3];
+                    return [4 /*yield*/, ref.set({ uid: uid })];
+                case 2:
+                    _a.sent();
+                    _a.label = 3;
+                case 3: return [2 /*return*/];
+            }
+        });
+    });
+}
+//# sourceMappingURL=handles.js.map
+
+/***/ }),
+
+/***/ 117:
+/***/ (function(module, __webpack_exports__, __webpack_require__) {
+
+"use strict";
+/* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return FollowListPage; });
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__player_profile_player_profile__ = __webpack_require__(35);
+var __assign = (this && this.__assign) || function () {
+    __assign = Object.assign || function(t) {
+        for (var s, i = 1, n = arguments.length; i < n; i++) {
+            s = arguments[i];
+            for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p))
+                t[p] = s[p];
+        }
+        return t;
+    };
+    return __assign.apply(this, arguments);
+};
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+
+
+
+
+
+
+/** The people who follow a player, or the people that player follows. */
+var FollowListPage = /** @class */ (function () {
+    function FollowListPage(nav, params, auth, data, ui) {
+        var _this = this;
+        this.nav = nav;
+        this.auth = auth;
+        this.data = data;
+        this.ui = ui;
+        this.users = [];
+        this.loading = true;
+        this.subs = [];
+        this.key = null;
+        var uid = params.get('uid');
+        this.mode = params.get('mode');
+        var fail = function (e) { _this.loading = false; _this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e), 'error'); };
+        if (this.mode === 'followers') {
+            this.subs.push(this.data.watchFollowers(uid).subscribe(function (u) { return _this.show(u); }, fail));
+        }
+        else {
+            this.subs.push(this.data.watchUser(uid).subscribe(function (u) {
+                var ids = (u && u.followingIds) || [];
+                if (ids.join() === _this.key) {
+                    return;
+                }
+                _this.key = ids.join();
+                _this.data.getUsers(ids, ids.length).then(function (list) { return _this.show(list); }, fail);
+            }, fail));
+        }
+    }
+    FollowListPage.prototype.ngOnDestroy = function () { this.subs.forEach(function (s) { return s.unsubscribe(); }); };
+    FollowListPage.prototype.show = function (list) {
+        this.users = list.map(function (u) { return (__assign({}, u, { uid: u.uid || u.id })); })
+            .sort(function (a, b) { return (a.name || '').localeCompare(b.name || ''); });
+        this.loading = false;
+    };
+    Object.defineProperty(FollowListPage.prototype, "title", {
+        get: function () { return this.mode === 'followers' ? 'Followers' : 'Following'; },
+        enumerable: true,
+        configurable: true
+    });
+    FollowListPage.prototype.isMe = function (u) { return u.uid === this.auth.uid; };
+    FollowListPage.prototype.open = function (u) {
+        if (!this.isMe(u)) {
+            this.nav.push(__WEBPACK_IMPORTED_MODULE_5__player_profile_player_profile__["a" /* PlayerProfilePage */], { uid: u.uid });
+            return;
+        }
+        // my own profile lives in the Profile tab
+        if (this.nav.parent) {
+            this.nav.parent.select(4);
+        }
+        else {
+            this.nav.popToRoot();
+        }
+    };
+    FollowListPage = __decorate([
+        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-follow-list',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/follow-list/follow-list.html"*/'<ion-header no-border class="tab-header">\n  <ion-navbar transparent><ion-title>{{ title }}</ion-title></ion-navbar>\n</ion-header>\n\n<ion-content class="tab-page">\n  <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n  <div class="list-card" *ngFor="let u of users" (click)="open(u)" tappable>\n    <pa-avatar [name]="u.name" [photo]="u.photoURL" [size]="46"></pa-avatar>\n    <div class="lc-main">\n      <div class="lc-title">{{ u.name }} <small *ngIf="isMe(u)">(You)</small></div>\n      <div class="lc-sub">@{{ u.handle }}</div>\n      <div class="lc-sub small">{{ u.area }} · {{ u.level }}</div>\n    </div>\n    <ion-icon name="arrow-forward"></ion-icon>\n  </div>\n  <empty-state *ngIf="!loading && !users.length" icon="people"\n    [title]="mode === \'followers\' ? \'No followers yet\' : \'Not following anyone yet\'" text=""></empty-state>\n  <div class="nav-clearance"></div>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/follow-list/follow-list.html"*/ }),
+        __metadata("design:paramtypes", [__WEBPACK_IMPORTED_MODULE_1_ionic_angular__["j" /* NavController */], __WEBPACK_IMPORTED_MODULE_1_ionic_angular__["k" /* NavParams */], __WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */],
+            __WEBPACK_IMPORTED_MODULE_3__providers_data__["a" /* DataProvider */], __WEBPACK_IMPORTED_MODULE_4__providers_ui__["a" /* UiProvider */]])
+    ], FollowListPage);
+    return FollowListPage;
+}());
+
+//# sourceMappingURL=follow-list.js.map
+
+/***/ }),
+
+/***/ 118:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return MyGamesPage; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__providers_utils__ = __webpack_require__(16);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__game_details_game_details__ = __webpack_require__(25);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__create_game_create_game__ = __webpack_require__(61);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__game_details_game_details__ = __webpack_require__(23);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__create_game_create_game__ = __webpack_require__(62);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -121,28 +455,21 @@ var MyGamesPage = /** @class */ (function () {
         this.subs.push(this.data.watchHostedGames(uid).subscribe(function (g) { return _this.hosted = g; }, function () { }));
     }
     MyGamesPage.prototype.ngOnDestroy = function () { this.subs.forEach(function (s) { return s.unsubscribe(); }); };
-    MyGamesPage.prototype.isPast = function (g) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(g.startAt).getTime() < Date.now() - 2 * 3600 * 1000; };
-    MyGamesPage.prototype.byDate = function (a, b) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(a.startAt).getTime() - Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(b.startAt).getTime(); };
+    MyGamesPage.prototype.byDate = function (a, b) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["o" /* toDate */])(a.startAt).getTime() - Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["o" /* toDate */])(b.startAt).getTime(); };
     Object.defineProperty(MyGamesPage.prototype, "upcoming", {
-        get: function () {
-            var _this = this;
-            return this.joined.filter(function (g) { return !_this.isPast(g); }).sort(this.byDate);
-        },
+        get: function () { return this.joined.filter(function (g) { return !Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["e" /* gameEnded */])(g); }).sort(this.byDate); },
         enumerable: true,
         configurable: true
     });
     Object.defineProperty(MyGamesPage.prototype, "hosting", {
-        get: function () {
-            var _this = this;
-            return this.hosted.filter(function (g) { return !_this.isPast(g); }).sort(this.byDate);
-        },
+        get: function () { return this.hosted.filter(function (g) { return !Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["e" /* gameEnded */])(g); }).sort(this.byDate); },
         enumerable: true,
         configurable: true
     });
     Object.defineProperty(MyGamesPage.prototype, "past", {
         get: function () {
             var _this = this;
-            return this.joined.filter(function (g) { return _this.isPast(g); }).sort(function (a, b) { return _this.byDate(b, a); });
+            return this.joined.filter(function (g) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["e" /* gameEnded */])(g); }).sort(function (a, b) { return _this.byDate(b, a); });
         },
         enumerable: true,
         configurable: true
@@ -152,7 +479,7 @@ var MyGamesPage = /** @class */ (function () {
         enumerable: true,
         configurable: true
     });
-    MyGamesPage.prototype.status = function (g) { return g.hostId === this.auth.uid ? 'Hosting' : this.isPast(g) ? 'Played' : 'Joined'; };
+    MyGamesPage.prototype.status = function (g) { return g.hostId === this.auth.uid ? 'Hosting' : 'Joined'; };
     MyGamesPage.prototype.open = function (g) { this.nav.push(__WEBPACK_IMPORTED_MODULE_6__game_details_game_details__["a" /* GameDetailsPage */], { id: g.id }); };
     MyGamesPage.prototype.host = function () { this.nav.push(__WEBPACK_IMPORTED_MODULE_7__create_game_create_game__["a" /* CreateGamePage */]); };
     MyGamesPage = __decorate([
@@ -166,16 +493,16 @@ var MyGamesPage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 116:
+/***/ 119:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return CreateCommunityPage; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__models_models__ = __webpack_require__(34);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__community_details_community_details__ = __webpack_require__(29);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
@@ -305,7 +632,7 @@ var CreateCommunityPage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 126:
+/***/ 129:
 /***/ (function(module, exports) {
 
 function webpackEmptyAsyncContext(req) {
@@ -318,7 +645,7 @@ function webpackEmptyAsyncContext(req) {
 webpackEmptyAsyncContext.keys = function() { return []; };
 webpackEmptyAsyncContext.resolve = webpackEmptyAsyncContext;
 module.exports = webpackEmptyAsyncContext;
-webpackEmptyAsyncContext.id = 126;
+webpackEmptyAsyncContext.id = 129;
 
 /***/ }),
 
@@ -330,12 +657,13 @@ webpackEmptyAsyncContext.id = 126;
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_rxjs_Observable__ = __webpack_require__(12);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_rxjs_Observable___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_1_rxjs_Observable__);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2_firebase_app__ = __webpack_require__(112);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2_firebase_app__ = __webpack_require__(60);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_2_firebase_app___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_2_firebase_app__);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3_firebase_firestore__ = __webpack_require__(214);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4_firebase_storage__ = __webpack_require__(215);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__auth__ = __webpack_require__(9);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__utils__ = __webpack_require__(16);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3_firebase_firestore__ = __webpack_require__(115);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4_firebase_storage__ = __webpack_require__(217);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__auth__ = __webpack_require__(8);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__handles__ = __webpack_require__(116);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__utils__ = __webpack_require__(16);
 var __assign = (this && this.__assign) || function () {
     __assign = Object.assign || function(t) {
         for (var s, i = 1, n = arguments.length; i < n; i++) {
@@ -398,6 +726,7 @@ var __generator = (this && this.__generator) || function (thisArg, body) {
 
 
 
+
 var FV = function () { return __WEBPACK_IMPORTED_MODULE_2_firebase_app___default.a.firestore.FieldValue; };
 var DataProvider = /** @class */ (function () {
     function DataProvider(auth) {
@@ -422,7 +751,7 @@ var DataProvider = /** @class */ (function () {
     };
     /* ---------- games ---------- */
     DataProvider.prototype.watchUpcomingGames = function () {
-        var from = __WEBPACK_IMPORTED_MODULE_2_firebase_app___default.a.firestore.Timestamp.fromMillis(Date.now() - 2 * 3600 * 1000);
+        var from = __WEBPACK_IMPORTED_MODULE_2_firebase_app___default.a.firestore.Timestamp.fromMillis(Date.now() - 12 * 3600 * 1000); // callers drop finished games
         return this.watchQuery(this.db.collection('games').where('startAt', '>=', from).orderBy('startAt', 'asc').limit(100));
     };
     DataProvider.prototype.watchGame = function (id) { return this.watchDoc(this.db.collection('games').doc(id)); };
@@ -479,6 +808,9 @@ var DataProvider = /** @class */ (function () {
                                             if (game.playerIds.indexOf(me.uid) > -1) {
                                                 return [2 /*return*/];
                                             }
+                                            if (Object(__WEBPACK_IMPORTED_MODULE_7__utils__["e" /* gameEnded */])(game)) {
+                                                throw new Error('This game has already finished.');
+                                            }
                                             if (game.playerIds.length >= game.maxPlayers) {
                                                 throw new Error('This game is full.');
                                             }
@@ -520,6 +852,9 @@ var DataProvider = /** @class */ (function () {
                                                 return [2 /*return*/];
                                             }
                                             game = snap.data();
+                                            if (Object(__WEBPACK_IMPORTED_MODULE_7__utils__["e" /* gameEnded */])(game)) {
+                                                throw new Error('This game has already finished.');
+                                            }
                                             if (game.hostId === me.uid) {
                                                 throw new Error('Hosts cannot leave their own game. Cancel it instead.');
                                             }
@@ -550,7 +885,7 @@ var DataProvider = /** @class */ (function () {
                     case 1:
                         _a.sent();
                         game.playerIds.filter(function (i) { return i !== game.hostId; }).forEach(function (uid) {
-                            return _this.notify(uid, { type: 'info', text: game.title + ' (' + Object(__WEBPACK_IMPORTED_MODULE_6__utils__["e" /* gameWhen */])(game.startAt) + ') was cancelled by the host.' });
+                            return _this.notify(uid, { type: 'info', text: game.title + ' (' + Object(__WEBPACK_IMPORTED_MODULE_7__utils__["g" /* gameWhen */])(game.startAt) + ') was cancelled by the host.' });
                         });
                         return [2 /*return*/];
                 }
@@ -611,6 +946,9 @@ var DataProvider = /** @class */ (function () {
                 switch (_a.label) {
                     case 0:
                         me = this.me;
+                        if (c.ownerId === me.uid) {
+                            throw new Error('Owners cannot leave their own community. Delete it instead.');
+                        }
                         return [4 /*yield*/, this.db.collection('communities').doc(c.id).update({
                                 memberIds: FV().arrayRemove(me.uid), pendingIds: FV().arrayRemove(me.uid)
                             })];
@@ -648,16 +986,70 @@ var DataProvider = /** @class */ (function () {
             });
         });
     };
+    /** Owner only. Posts and games stay, they are just unlinked from the deleted community. */
+    DataProvider.prototype.deleteCommunity = function (c) {
+        return __awaiter(this, void 0, void 0, function () {
+            var _a, posts, games, linked, _loop_1, this_1, i;
+            var _this = this;
+            return __generator(this, function (_b) {
+                switch (_b.label) {
+                    case 0: return [4 /*yield*/, Promise.all(['posts', 'games'].map(function (name) {
+                            return _this.db.collection(name).where('communityId', '==', c.id).get();
+                        }))];
+                    case 1:
+                        _a = _b.sent(), posts = _a[0], games = _a[1];
+                        linked = posts.docs.concat(games.docs);
+                        _loop_1 = function (i) {
+                            var batch;
+                            return __generator(this, function (_a) {
+                                switch (_a.label) {
+                                    case 0:
+                                        batch = this_1.db.batch();
+                                        linked.slice(i, i + 400).forEach(function (d) {
+                                            return batch.update(d.ref, { communityId: FV().delete(), communityName: FV().delete() });
+                                        });
+                                        return [4 /*yield*/, batch.commit()];
+                                    case 1:
+                                        _a.sent();
+                                        return [2 /*return*/];
+                                }
+                            });
+                        };
+                        this_1 = this;
+                        i = 0;
+                        _b.label = 2;
+                    case 2:
+                        if (!(i < linked.length)) return [3 /*break*/, 5];
+                        return [5 /*yield**/, _loop_1(i)];
+                    case 3:
+                        _b.sent();
+                        _b.label = 4;
+                    case 4:
+                        i += 400;
+                        return [3 /*break*/, 2];
+                    case 5: return [4 /*yield*/, this.db.collection('communities').doc(c.id).delete()];
+                    case 6:
+                        _b.sent();
+                        (c.memberIds || []).filter(function (id) { return id !== c.ownerId; }).forEach(function (uid) {
+                            return _this.notify(uid, { type: 'info', text: c.name + ' was deleted by its organiser.' });
+                        });
+                        return [2 /*return*/];
+                }
+            });
+        });
+    };
     /* ---------- users ---------- */
     DataProvider.prototype.watchPlayers = function () { return this.watchQuery(this.db.collection('users').limit(100)); };
     DataProvider.prototype.watchUser = function (uid) { return this.watchDoc(this.db.collection('users').doc(uid)); };
-    DataProvider.prototype.getUsers = function (uids) {
+    DataProvider.prototype.watchFollowers = function (uid) { return this.watchQuery(this.db.collection('users').where('followingIds', 'array-contains', uid)); };
+    DataProvider.prototype.getUsers = function (uids, max) {
+        if (max === void 0) { max = 40; }
         return __awaiter(this, void 0, void 0, function () {
             var snaps;
             var _this = this;
             return __generator(this, function (_a) {
                 switch (_a.label) {
-                    case 0: return [4 /*yield*/, Promise.all(uids.slice(0, 40).map(function (id) { return _this.db.collection('users').doc(id).get(); }))];
+                    case 0: return [4 /*yield*/, Promise.all(uids.slice(0, max).map(function (id) { return _this.db.collection('users').doc(id).get(); }))];
                     case 1:
                         snaps = _a.sent();
                         return [2 /*return*/, snaps.filter(function (s) { return s.exists; }).map(function (s) { return (__assign({ uid: s.id }, s.data())); })];
@@ -702,21 +1094,88 @@ var DataProvider = /** @class */ (function () {
             });
         });
     };
+    DataProvider.prototype.isHandleTaken = function (handle) { return Object(__WEBPACK_IMPORTED_MODULE_6__handles__["c" /* isHandleTaken */])(handle, this.auth.uid); };
     DataProvider.prototype.updateProfile = function (data) {
         return __awaiter(this, void 0, void 0, function () {
             var u;
             return __generator(this, function (_a) {
                 switch (_a.label) {
-                    case 0: return [4 /*yield*/, this.db.collection('users').doc(this.auth.uid).update(data)];
+                    case 0:
+                        if (!data.handle) return [3 /*break*/, 2];
+                        return [4 /*yield*/, Object(__WEBPACK_IMPORTED_MODULE_6__handles__["e" /* saveWithHandle */])(this.auth.uid, data.handle, this.me ? this.me.handle : '', function (tx, ref) { return tx.update(ref, data); })];
                     case 1:
                         _a.sent();
-                        u = __WEBPACK_IMPORTED_MODULE_2_firebase_app___default.a.auth().currentUser;
-                        if (!(u && data.name)) return [3 /*break*/, 3];
-                        return [4 /*yield*/, u.updateProfile({ displayName: data.name })];
-                    case 2:
+                        return [3 /*break*/, 4];
+                    case 2: return [4 /*yield*/, this.db.collection('users').doc(this.auth.uid).update(data)];
+                    case 3:
                         _a.sent();
-                        _a.label = 3;
-                    case 3: return [2 /*return*/];
+                        _a.label = 4;
+                    case 4:
+                        u = __WEBPACK_IMPORTED_MODULE_2_firebase_app___default.a.auth().currentUser;
+                        if (!(u && data.name)) return [3 /*break*/, 6];
+                        return [4 /*yield*/, u.updateProfile({ displayName: data.name })];
+                    case 5:
+                        _a.sent();
+                        _a.label = 6;
+                    case 6: return [2 /*return*/];
+                }
+            });
+        });
+    };
+    /** Back to the default (initials) avatar. */
+    DataProvider.prototype.removeProfilePhoto = function () {
+        return __awaiter(this, void 0, void 0, function () {
+            var uid, old, posts, games, e_1;
+            var _this = this;
+            return __generator(this, function (_a) {
+                switch (_a.label) {
+                    case 0:
+                        uid = this.auth.uid;
+                        old = (this.me && this.me.photoURL) || '';
+                        return [4 /*yield*/, this.updateProfile({ photoURL: '' })];
+                    case 1:
+                        _a.sent();
+                        _a.label = 2;
+                    case 2:
+                        _a.trys.push([2, 9, , 10]);
+                        return [4 /*yield*/, this.db.collection('posts').where('authorId', '==', uid).get()];
+                    case 3:
+                        posts = _a.sent();
+                        return [4 /*yield*/, Promise.all(posts.docs.map(function (d) { return d.ref.update({ authorPhoto: '' }); }))];
+                    case 4:
+                        _a.sent();
+                        return [4 /*yield*/, this.db.collection('games').where('playerIds', 'array-contains', uid).get()];
+                    case 5:
+                        games = _a.sent();
+                        return [4 /*yield*/, Promise.all(games.docs.map(function (d) { return _this.db.runTransaction(function (tx) { return __awaiter(_this, void 0, void 0, function () {
+                                var snap, players;
+                                return __generator(this, function (_a) {
+                                    switch (_a.label) {
+                                        case 0: return [4 /*yield*/, tx.get(d.ref)];
+                                        case 1:
+                                            snap = _a.sent();
+                                            if (!snap.exists) {
+                                                return [2 /*return*/];
+                                            }
+                                            players = snap.data().players.map(function (p) { return p.uid === uid ? __assign({}, p, { photoURL: '' }) : p; });
+                                            tx.update(d.ref, { players: players });
+                                            return [2 /*return*/];
+                                    }
+                                });
+                            }); }); }))];
+                    case 6:
+                        _a.sent();
+                        if (!(old.indexOf('firebasestorage') > -1)) return [3 /*break*/, 8];
+                        return [4 /*yield*/, __WEBPACK_IMPORTED_MODULE_2_firebase_app___default.a.storage().ref('avatars/' + uid + '.jpg').delete()];
+                    case 7:
+                        _a.sent();
+                        _a.label = 8;
+                    case 8: return [3 /*break*/, 10];
+                    case 9:
+                        e_1 = _a.sent();
+                        console.warn('Photo cleanup incomplete', e_1);
+                        return [3 /*break*/, 10];
+                    case 10: return [2 /*return*/];
                 }
             });
         });
@@ -749,7 +1208,7 @@ var DataProvider = /** @class */ (function () {
                         if (p.game) {
                             doc.gameId = p.game.id;
                             doc.gameTitle = p.game.title;
-                            doc.gameInfo = Object(__WEBPACK_IMPORTED_MODULE_6__utils__["e" /* gameWhen */])(p.game.startAt) + ' · ' + p.game.venue;
+                            doc.gameInfo = Object(__WEBPACK_IMPORTED_MODULE_7__utils__["g" /* gameWhen */])(p.game.startAt) + ' · ' + p.game.venue;
                         }
                         if (p.community) {
                             doc.communityId = p.community.id;
@@ -821,6 +1280,24 @@ var DataProvider = /** @class */ (function () {
             });
         });
     };
+    DataProvider.prototype.deleteComment = function (postId, commentId) {
+        return __awaiter(this, void 0, void 0, function () {
+            var ref, batch;
+            return __generator(this, function (_a) {
+                switch (_a.label) {
+                    case 0:
+                        ref = this.db.collection('posts').doc(postId);
+                        batch = this.db.batch();
+                        batch.delete(ref.collection('comments').doc(commentId));
+                        batch.update(ref, { commentsCount: FV().increment(-1) });
+                        return [4 /*yield*/, batch.commit()];
+                    case 1:
+                        _a.sent();
+                        return [2 /*return*/];
+                }
+            });
+        });
+    };
     /* ---------- notifications ---------- */
     DataProvider.prototype.watchNotifications = function (uid) {
         return this.watchQuery(this.db.collection('users').doc(uid).collection('notifications').orderBy('createdAt', 'desc').limit(50));
@@ -848,6 +1325,58 @@ var DataProvider = /** @class */ (function () {
             });
         });
     };
+    DataProvider.prototype.deleteNotification = function (uid, id) {
+        return __awaiter(this, void 0, void 0, function () {
+            return __generator(this, function (_a) {
+                switch (_a.label) {
+                    case 0: return [4 /*yield*/, this.db.collection('users').doc(uid).collection('notifications').doc(id).delete()];
+                    case 1:
+                        _a.sent();
+                        return [2 /*return*/];
+                }
+            });
+        });
+    };
+    /** Deletes every notification, including older ones that are not on screen. */
+    DataProvider.prototype.clearNotifications = function (uid) {
+        return __awaiter(this, void 0, void 0, function () {
+            var all, _loop_2, this_2, i;
+            return __generator(this, function (_a) {
+                switch (_a.label) {
+                    case 0: return [4 /*yield*/, this.db.collection('users').doc(uid).collection('notifications').get()];
+                    case 1:
+                        all = (_a.sent()).docs;
+                        _loop_2 = function (i) {
+                            var batch;
+                            return __generator(this, function (_a) {
+                                switch (_a.label) {
+                                    case 0:
+                                        batch = this_2.db.batch();
+                                        all.slice(i, i + 400).forEach(function (d) { return batch.delete(d.ref); });
+                                        return [4 /*yield*/, batch.commit()];
+                                    case 1:
+                                        _a.sent();
+                                        return [2 /*return*/];
+                                }
+                            });
+                        };
+                        this_2 = this;
+                        i = 0;
+                        _a.label = 2;
+                    case 2:
+                        if (!(i < all.length)) return [3 /*break*/, 5];
+                        return [5 /*yield**/, _loop_2(i)];
+                    case 3:
+                        _a.sent();
+                        _a.label = 4;
+                    case 4:
+                        i += 400;
+                        return [3 /*break*/, 2];
+                    case 5: return [2 /*return*/];
+                }
+            });
+        });
+    };
     /* ---------- storage ---------- */
     DataProvider.prototype.uploadImage = function (path, file, maxSide) {
         if (maxSide === void 0) { maxSide = 1280; }
@@ -855,7 +1384,7 @@ var DataProvider = /** @class */ (function () {
             var blob, ref;
             return __generator(this, function (_a) {
                 switch (_a.label) {
-                    case 0: return [4 /*yield*/, Object(__WEBPACK_IMPORTED_MODULE_6__utils__["h" /* resizeImage */])(file, maxSide, 0.8)];
+                    case 0: return [4 /*yield*/, Object(__WEBPACK_IMPORTED_MODULE_7__utils__["j" /* resizeImage */])(file, maxSide, 0.8)];
                     case 1:
                         blob = _a.sent();
                         ref = __WEBPACK_IMPORTED_MODULE_2_firebase_app___default.a.storage().ref(path);
@@ -934,7 +1463,7 @@ var DataProvider = /** @class */ (function () {
                         gm('g5', { by: 'seed_ahmed', others: ['seed_hasan'], sport: 'Football', title: 'Seef Morning Football', startAt: at(5, 7, 0), area: 'Seef', venue: 'Seef Community Pitch', level: 'Beginner', price: 2, maxPlayers: 13, description: 'Early kickoff, coffee after.' });
                         gm('g6', { by: 'seed_khalid', others: ['seed_mariam'], sport: 'Padel', title: 'Riffa Padel Ladder', startAt: at(6, 21, 0), area: 'Riffa', venue: 'Royal Golf Club Courts', level: 'Advanced', price: 6, maxPlayers: 4, description: 'Ladder match night.', communityId: 'c5', communityName: 'Riffa Padel Ladder' });
                         ps = function (id, by, text, extra) { return batch.set(_this.db.collection('posts').doc(id), __assign({ authorId: by, authorName: u(by).name, authorHandle: u(by).handle, authorPhoto: '', text: text, likedBy: [], commentsCount: 0, seed: true, createdAt: __WEBPACK_IMPORTED_MODULE_2_firebase_app___default.a.firestore.Timestamp.fromMillis(Date.now() - extra.agoH * 3600000) }, extra.data)); };
-                        ps('p1', 'seed_yusuf', 'Two spots left for Thursday night at Sports City. Who\'s in? ⚽️', { agoH: 2, data: { communityId: 'c1', communityName: 'Manama Night Ballers', gameId: 'g1', gameTitle: 'Thursday Night 5-a-side', gameInfo: Object(__WEBPACK_IMPORTED_MODULE_6__utils__["e" /* gameWhen */])(at(2, 20, 30)) + ' · Bahrain Sports City Turf' } });
+                        ps('p1', 'seed_yusuf', 'Two spots left for Thursday night at Sports City. Who\'s in? ⚽️', { agoH: 2, data: { communityId: 'c1', communityName: 'Manama Night Ballers', gameId: 'g1', gameTitle: 'Thursday Night 5-a-side', gameInfo: Object(__WEBPACK_IMPORTED_MODULE_7__utils__["g" /* gameWhen */])(at(2, 20, 30)) + ' · Bahrain Sports City Turf' } });
                         ps('p2', 'seed_mariam', 'Great session at Padel Bay today — so proud of our beginners group!', { agoH: 5, data: { communityId: 'c2', communityName: 'Amwaj Padel Club' } });
                         ps('p3', 'seed_jassim', 'Sunset runs are back at Juffair. Winners stay on 🏀', { agoH: 24, data: { communityId: 'c3', communityName: 'Juffair Hoops' } });
                         // make the first demo game include the current user so "My Games" is not empty
@@ -975,19 +1504,21 @@ var DataProvider = /** @class */ (function () {
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
-/* harmony export (immutable) */ __webpack_exports__["j"] = sportInfo;
-/* harmony export (immutable) */ __webpack_exports__["m"] = toDate;
-/* harmony export (immutable) */ __webpack_exports__["e"] = gameWhen;
-/* harmony export (immutable) */ __webpack_exports__["c"] = gameDay;
-/* harmony export (immutable) */ __webpack_exports__["d"] = gameTime;
-/* harmony export (immutable) */ __webpack_exports__["l"] = timeAgo;
-/* harmony export (immutable) */ __webpack_exports__["f"] = initials;
-/* harmony export (immutable) */ __webpack_exports__["k"] = spotsLeft;
-/* harmony export (immutable) */ __webpack_exports__["g"] = priceLabel;
+/* harmony export (immutable) */ __webpack_exports__["l"] = sportInfo;
+/* harmony export (immutable) */ __webpack_exports__["o"] = toDate;
+/* harmony export (immutable) */ __webpack_exports__["g"] = gameWhen;
+/* harmony export (immutable) */ __webpack_exports__["d"] = gameDay;
+/* harmony export (immutable) */ __webpack_exports__["f"] = gameTime;
+/* harmony export (immutable) */ __webpack_exports__["n"] = timeAgo;
+/* harmony export (immutable) */ __webpack_exports__["h"] = initials;
+/* harmony export (immutable) */ __webpack_exports__["m"] = spotsLeft;
+/* harmony export (immutable) */ __webpack_exports__["e"] = gameEnded;
+/* harmony export (immutable) */ __webpack_exports__["i"] = priceLabel;
 /* harmony export (immutable) */ __webpack_exports__["a"] = areaDistance;
-/* harmony export (immutable) */ __webpack_exports__["b"] = communityMatch;
-/* harmony export (immutable) */ __webpack_exports__["h"] = resizeImage;
-/* harmony export (immutable) */ __webpack_exports__["i"] = slugHandle;
+/* harmony export (immutable) */ __webpack_exports__["c"] = communityMatch;
+/* harmony export (immutable) */ __webpack_exports__["j"] = resizeImage;
+/* harmony export (immutable) */ __webpack_exports__["k"] = slugHandle;
+/* harmony export (immutable) */ __webpack_exports__["b"] = cleanHandle;
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0_moment__ = __webpack_require__(1);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0_moment___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_0_moment__);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1__models_models__ = __webpack_require__(34);
@@ -1040,6 +1571,10 @@ function initials(name) {
 }
 function spotsLeft(g) {
     return Math.max(0, g.maxPlayers - (g.playerIds || []).length);
+}
+/** A game is finished once its start time plus its duration has passed. */
+function gameEnded(g) {
+    return toDate(g.startAt).getTime() + (g.durationMin || 90) * 60000 <= Date.now();
 }
 function priceLabel(p) { return p > 0 ? 'BD ' + p : 'Free'; }
 function haversine(lat1, lng1, lat2, lng2) {
@@ -1124,13 +1659,17 @@ function resizeImage(file, maxSide, quality) {
     });
 }
 function slugHandle(name) {
-    return (name || 'player').toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '') || 'player';
+    return cleanHandle(name) || 'player';
+}
+/** Lowercase letters, digits and dots only. Empty when nothing usable was typed. */
+function cleanHandle(text) {
+    return (text || '').toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '');
 }
 //# sourceMappingURL=utils.js.map
 
 /***/ }),
 
-/***/ 168:
+/***/ 171:
 /***/ (function(module, exports) {
 
 function webpackEmptyAsyncContext(req) {
@@ -1143,23 +1682,52 @@ function webpackEmptyAsyncContext(req) {
 webpackEmptyAsyncContext.keys = function() { return []; };
 webpackEmptyAsyncContext.resolve = webpackEmptyAsyncContext;
 module.exports = webpackEmptyAsyncContext;
-webpackEmptyAsyncContext.id = 168;
+webpackEmptyAsyncContext.id = 171;
 
 /***/ }),
 
-/***/ 25:
+/***/ 218:
+/***/ (function(module, __webpack_exports__, __webpack_require__) {
+
+"use strict";
+/* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "b", function() { return FIREBASE_CONFIG; });
+/* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return APP_URL; });
+/**
+ * Firebase web config.
+ * Firebase Console > Project settings > General > Your apps > Web app > SDK setup and configuration
+ * Replace the placeholder values below with your own project's values.
+ * Also enable: Authentication > Sign-in method > Email/Password
+ *              Firestore Database, and Storage.
+ */
+var FIREBASE_CONFIG = {
+    apiKey: "AIzaSyBjV325YqVHNlZZ7vXD6Q_bjRXZMyIlYrw",
+    authDomain: "playat-pro.firebaseapp.com",
+    projectId: "playat-pro",
+    storageBucket: "playat-pro.firebasestorage.app",
+    messagingSenderId: "173103088744",
+    appId: "1:173103088744:web:a04dbb1c9019f21f1627dd",
+    measurementId: "G-J2C0GQ5WTZ"
+};
+/** Public web address of the app (Firebase Hosting). Used in shared game links. */
+var APP_URL = 'https://playat-pro.web.app';
+//# sourceMappingURL=firebase.config.js.map
+
+/***/ }),
+
+/***/ 23:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return GameDetailsPage; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__providers_utils__ = __webpack_require__(16);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__player_profile_player_profile__ = __webpack_require__(37);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__player_profile_player_profile__ = __webpack_require__(35);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__community_details_community_details__ = __webpack_require__(29);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__app_firebase_config__ = __webpack_require__(218);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -1212,6 +1780,7 @@ var __generator = (this && this.__generator) || function (thisArg, body) {
 
 
 
+
 var GameDetailsPage = /** @class */ (function () {
     function GameDetailsPage(nav, params, auth, data, ui) {
         var _this = this;
@@ -1246,12 +1815,12 @@ var GameDetailsPage = /** @class */ (function () {
         configurable: true
     });
     Object.defineProperty(GameDetailsPage.prototype, "full", {
-        get: function () { return !!this.game && Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["k" /* spotsLeft */])(this.game) === 0; },
+        get: function () { return !!this.game && Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* spotsLeft */])(this.game) === 0; },
         enumerable: true,
         configurable: true
     });
     Object.defineProperty(GameDetailsPage.prototype, "over", {
-        get: function () { return !!this.game && Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(this.game.startAt).getTime() < Date.now() - 2 * 3600 * 1000; },
+        get: function () { return !!this.game && Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["e" /* gameEnded */])(this.game); },
         enumerable: true,
         configurable: true
     });
@@ -1261,17 +1830,17 @@ var GameDetailsPage = /** @class */ (function () {
         configurable: true
     });
     Object.defineProperty(GameDetailsPage.prototype, "day", {
-        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["c" /* gameDay */])(this.game.startAt); },
+        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["d" /* gameDay */])(this.game.startAt); },
         enumerable: true,
         configurable: true
     });
     Object.defineProperty(GameDetailsPage.prototype, "time", {
-        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["d" /* gameTime */])(this.game.startAt) + ' · ' + this.game.durationMin + ' min'; },
+        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["f" /* gameTime */])(this.game.startAt) + ' · ' + this.game.durationMin + ' min'; },
         enumerable: true,
         configurable: true
     });
     Object.defineProperty(GameDetailsPage.prototype, "price", {
-        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["g" /* priceLabel */])(this.game.price); },
+        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["i" /* priceLabel */])(this.game.price); },
         enumerable: true,
         configurable: true
     });
@@ -1357,34 +1926,50 @@ var GameDetailsPage = /** @class */ (function () {
     };
     GameDetailsPage.prototype.share = function () {
         return __awaiter(this, void 0, void 0, function () {
-            var text, nav, e_3;
+            var g, url, text, nav, e_3, e_4;
             return __generator(this, function (_a) {
                 switch (_a.label) {
                     case 0:
-                        text = this.game.title + ' · ' + this.day + ' ' + Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["d" /* gameTime */])(this.game.startAt) + ' · ' + this.game.venue + ' — join me on PlayAT!';
+                        if (!this.game) {
+                            return [2 /*return*/];
+                        }
+                        g = this.game;
+                        url = __WEBPACK_IMPORTED_MODULE_8__app_firebase_config__["a" /* APP_URL */] + '/?game=' + encodeURIComponent(g.id);
+                        text = [
+                            g.title + ' — join me on PlayAT!',
+                            '🏅 ' + g.sport + ' · ' + g.level,
+                            '📅 ' + this.day + ' · ' + this.time,
+                            '📍 ' + g.venue + ', ' + g.area,
+                            '💰 ' + this.price,
+                            '👥 ' + g.playerIds.length + '/' + g.maxPlayers + ' players'
+                        ].join('\n');
                         nav = navigator;
+                        if (!nav.share) return [3 /*break*/, 4];
                         _a.label = 1;
                     case 1:
-                        _a.trys.push([1, 6, , 7]);
-                        if (!nav.share) return [3 /*break*/, 3];
-                        return [4 /*yield*/, nav.share({ title: this.game.title, text: text })];
+                        _a.trys.push([1, 3, , 4]);
+                        return [4 /*yield*/, nav.share({ title: g.title, text: text, url: url })];
                     case 2:
                         _a.sent();
                         return [2 /*return*/];
                     case 3:
-                        if (!nav.clipboard) return [3 /*break*/, 5];
-                        return [4 /*yield*/, nav.clipboard.writeText(text)];
-                    case 4:
-                        _a.sent();
-                        this.ui.toast('Game details copied', 'success');
-                        return [2 /*return*/];
-                    case 5: return [3 /*break*/, 7];
-                    case 6:
                         e_3 = _a.sent();
-                        return [2 /*return*/];
-                    case 7:
-                        this.ui.alert('Share', text);
-                        return [2 /*return*/];
+                        if (e_3 && e_3.name === 'AbortError') {
+                            return [2 /*return*/];
+                        }
+                        return [3 /*break*/, 4];
+                    case 4:
+                        _a.trys.push([4, 6, , 7]);
+                        return [4 /*yield*/, nav.clipboard.writeText(text + '\n' + url)];
+                    case 5:
+                        _a.sent();
+                        this.ui.toast('Game link and details copied', 'success');
+                        return [3 /*break*/, 7];
+                    case 6:
+                        e_4 = _a.sent();
+                        this.ui.alert('Share', text.replace(/\n/g, '<br>') + '<br>' + url);
+                        return [3 /*break*/, 7];
+                    case 7: return [2 /*return*/];
                 }
             });
         });
@@ -1398,7 +1983,7 @@ var GameDetailsPage = /** @class */ (function () {
     };
     GameDetailsPage.prototype.openCommunity = function () { this.nav.push(__WEBPACK_IMPORTED_MODULE_7__community_details_community_details__["a" /* CommunityDetailsPage */], { id: this.game.communityId }); };
     GameDetailsPage = __decorate([
-        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-game-details',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/game-details/game-details.html"*/'<ion-header no-border class="overlay-header">\n  <ion-navbar transparent>\n    <ion-buttons end>\n      <button ion-button icon-only class="round-fab light" (click)="share()"><ion-icon name="share"></ion-icon></button>\n    </ion-buttons>\n  </ion-navbar>\n</ion-header>\n\n<ion-content class="detail-page" fullscreen>\n  <div *ngIf="!game && !notFound" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n  <empty-state *ngIf="notFound" icon="alert" title="Game not found" text="It may have been cancelled by the host."></empty-state>\n\n  <ng-container *ngIf="game">\n    <sport-cover [sport]="game.sport" [height]="260"></sport-cover>\n    <div class="sheet">\n      <div class="d-tag">{{ game.sport | uppercase }} · {{ price }}</div>\n      <h1 class="d-title">{{ game.title }}</h1>\n      <span class="d-chip" *ngIf="game.communityName" (click)="openCommunity()" tappable>{{ game.communityName }}</span>\n\n      <div class="tile-grid">\n        <div class="tile"><span><ion-icon name="calendar"></ion-icon> Date</span><b>{{ day }}</b></div>\n        <div class="tile"><span><ion-icon name="time"></ion-icon> Time</span><b>{{ time }}</b></div>\n        <div class="tile"><span><ion-icon name="speedometer"></ion-icon> Skill</span><b>{{ game.level }}</b></div>\n        <div class="tile"><span><ion-icon name="pin"></ion-icon> Area</span><b>{{ game.area }} · {{ distance }} km</b></div>\n      </div>\n\n      <div class="card">\n        <h4>{{ game.venue }}</h4>\n        <p>{{ game.description || \'No extra details from the host.\' }}</p>\n      </div>\n\n      <div class="card">\n        <div class="card-head"><h4><ion-icon name="people"></ion-icon> Players</h4><b>{{ game.playerIds.length }}/{{ game.maxPlayers }}</b></div>\n        <div class="progress big"><div [style.width.%]="pct"></div></div>\n        <div class="player-chips">\n          <div class="player-chip" *ngFor="let p of game.players" (click)="openPlayer(p.uid)" tappable>\n            <pa-avatar [name]="p.name" [photo]="p.photoURL" [size]="26"></pa-avatar>\n            <span>{{ p.uid === auth_uid ? \'You\' : p.name }}</span>\n          </div>\n        </div>\n        <div class="hosted">Hosted by <b>{{ game.hostName }}</b></div>\n      </div>\n\n      <div class="cta-row">\n        <button ion-button round class="btn-primary grow" *ngIf="!joined" [disabled]="busy || full || over" (click)="toggleJoin()">\n          <ion-spinner name="crescent" *ngIf="busy"></ion-spinner>\n          <span *ngIf="!busy">{{ over ? \'Game finished\' : full ? \'Game is full\' : \'Join game · \' + price }}</span>\n        </button>\n        <button ion-button round class="btn-soft grow" *ngIf="joined" [disabled]="busy || isHost || over" (click)="toggleJoin()">\n          <ion-icon name="checkmark" start></ion-icon> {{ isHost ? "You\'re hosting" : "You\'re in · Leave" }}\n        </button>\n        <button ion-button round outline class="btn-outline" (click)="share()">Share</button>\n      </div>\n      <button ion-button block clear color="danger" *ngIf="isHost" (click)="cancel()">Cancel this game</button>\n    </div>\n    <div class="nav-clearance"></div>\n  </ng-container>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/game-details/game-details.html"*/ }),
+        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-game-details',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/game-details/game-details.html"*/'<ion-header no-border class="overlay-header">\n  <ion-navbar transparent>\n    <ion-buttons end>\n      <button ion-button icon-only class="round-fab light" (click)="share()"><ion-icon name="share"></ion-icon></button>\n    </ion-buttons>\n  </ion-navbar>\n</ion-header>\n\n<ion-content class="detail-page" fullscreen>\n  <div *ngIf="!game && !notFound" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n  <empty-state *ngIf="notFound" icon="alert" title="Game not found" text="It may have been cancelled by the host."></empty-state>\n\n  <ng-container *ngIf="game">\n    <sport-cover [sport]="game.sport" [height]="260"></sport-cover>\n    <div class="sheet">\n      <div class="d-tag">{{ game.sport | uppercase }} · {{ price }}</div>\n      <h1 class="d-title">{{ game.title }}</h1>\n      <span class="d-chip" *ngIf="game.communityName" (click)="openCommunity()" tappable>{{ game.communityName }}</span>\n\n      <div class="finished-banner" *ngIf="over"><ion-icon name="flag"></ion-icon> This game has finished</div>\n\n      <div class="tile-grid">\n        <div class="tile"><span><ion-icon name="calendar"></ion-icon> Date</span><b>{{ day }}</b></div>\n        <div class="tile"><span><ion-icon name="time"></ion-icon> Time</span><b>{{ time }}</b></div>\n        <div class="tile"><span><ion-icon name="speedometer"></ion-icon> Skill</span><b>{{ game.level }}</b></div>\n        <div class="tile"><span><ion-icon name="pin"></ion-icon> Area</span><b>{{ game.area }} · {{ distance }} km</b></div>\n      </div>\n\n      <div class="card">\n        <h4>{{ game.venue }}</h4>\n        <p>{{ game.description || \'No extra details from the host.\' }}</p>\n      </div>\n\n      <div class="card">\n        <div class="card-head"><h4><ion-icon name="people"></ion-icon> Players</h4><b>{{ game.playerIds.length }}/{{ game.maxPlayers }}</b></div>\n        <div class="progress big"><div [style.width.%]="pct"></div></div>\n        <div class="player-chips">\n          <div class="player-chip" *ngFor="let p of game.players" (click)="openPlayer(p.uid)" tappable>\n            <pa-avatar [name]="p.name" [photo]="p.photoURL" [size]="26"></pa-avatar>\n            <span>{{ p.uid === auth_uid ? \'You\' : p.name }}</span>\n          </div>\n        </div>\n        <div class="hosted">Hosted by <b>{{ game.hostName }}</b></div>\n      </div>\n\n      <div class="cta-row">\n        <button ion-button round class="btn-soft grow" *ngIf="over" disabled>{{ joined ? \'Finished · You played\' : \'Game finished\' }}</button>\n        <button ion-button round class="btn-primary grow" *ngIf="!over && !joined" [disabled]="busy || full" (click)="toggleJoin()">\n          <ion-spinner name="crescent" *ngIf="busy"></ion-spinner>\n          <span *ngIf="!busy">{{ full ? \'Game is full\' : \'Join game · \' + price }}</span>\n        </button>\n        <button ion-button round class="btn-soft grow" *ngIf="!over && joined" [disabled]="busy || isHost" (click)="toggleJoin()">\n          <ion-icon name="checkmark" start></ion-icon> {{ isHost ? "You\'re hosting" : "You\'re in · Leave" }}\n        </button>\n        <button ion-button round outline class="btn-outline" (click)="share()">Share</button>\n      </div>\n      <button ion-button block clear color="danger" *ngIf="isHost && !over" (click)="cancel()">Cancel this game</button>\n    </div>\n    <div class="nav-clearance"></div>\n  </ng-container>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/game-details/game-details.html"*/ }),
         __metadata("design:paramtypes", [__WEBPACK_IMPORTED_MODULE_1_ionic_angular__["j" /* NavController */], __WEBPACK_IMPORTED_MODULE_1_ionic_angular__["k" /* NavParams */], __WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */],
             __WEBPACK_IMPORTED_MODULE_3__providers_data__["a" /* DataProvider */], __WEBPACK_IMPORTED_MODULE_4__providers_ui__["a" /* UiProvider */]])
     ], GameDetailsPage);
@@ -1416,14 +2001,14 @@ var GameDetailsPage = /** @class */ (function () {
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return CommunityDetailsPage; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__providers_utils__ = __webpack_require__(16);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__game_details_game_details__ = __webpack_require__(25);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__player_profile_player_profile__ = __webpack_require__(37);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__create_game_create_game__ = __webpack_require__(61);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_9__create_post_create_post__ = __webpack_require__(62);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__game_details_game_details__ = __webpack_require__(23);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__player_profile_player_profile__ = __webpack_require__(35);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__create_game_create_game__ = __webpack_require__(62);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_9__create_post_create_post__ = __webpack_require__(63);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -1502,8 +2087,13 @@ var CommunityDetailsPage = /** @class */ (function () {
                 _this.loadMembers(c);
             }
         }, function (e) { return _this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e), 'error'); }));
-        this.subs.push(this.data.watchCommunityPosts(id).subscribe(function (p) { return _this.posts = p.sort(function (a, b) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(b.createdAt).getTime() - Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(a.createdAt).getTime(); }); }, function () { }));
-        this.subs.push(this.data.watchCommunityGames(id).subscribe(function (g) { return _this.games = g.sort(function (a, b) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(a.startAt).getTime() - Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(b.startAt).getTime(); }); }, function () { }));
+        this.subs.push(this.data.watchCommunityPosts(id).subscribe(function (p) { return _this.posts = p.sort(function (a, b) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["o" /* toDate */])(b.createdAt).getTime() - Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["o" /* toDate */])(a.createdAt).getTime(); }); }, function () { }));
+        this.subs.push(this.data.watchCommunityGames(id).subscribe(function (g) { return _this.games = g.sort(function (a, b) {
+            // upcoming games first (soonest on top), then finished ones (latest on top)
+            var done = Number(Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["e" /* gameEnded */])(a)) - Number(Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["e" /* gameEnded */])(b));
+            var diff = Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["o" /* toDate */])(a.startAt).getTime() - Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["o" /* toDate */])(b.startAt).getTime();
+            return done || (Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["e" /* gameEnded */])(a) ? -diff : diff);
+        }); }, function () { }));
     }
     CommunityDetailsPage.prototype.ngOnDestroy = function () { this.subs.forEach(function (s) { return s.unsubscribe(); }); };
     CommunityDetailsPage.prototype.loadMembers = function (c) {
@@ -1538,7 +2128,7 @@ var CommunityDetailsPage = /** @class */ (function () {
         });
     };
     Object.defineProperty(CommunityDetailsPage.prototype, "emoji", {
-        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["j" /* sportInfo */])(this.community.sport).emoji; },
+        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["l" /* sportInfo */])(this.community.sport).emoji; },
         enumerable: true,
         configurable: true
     });
@@ -1579,10 +2169,6 @@ var CommunityDetailsPage = /** @class */ (function () {
                         if (this.busy) {
                             return [2 /*return*/];
                         }
-                        if (this.isMember && this.isOwner) {
-                            this.ui.toast('Owners cannot leave their own community.', 'info');
-                            return [2 /*return*/];
-                        }
                         _a = this.isMember;
                         if (!_a) return [3 /*break*/, 2];
                         return [4 /*yield*/, this.ui.confirm('Leave community', 'Leave ' + this.community.name + '?', 'Leave', true)];
@@ -1620,35 +2206,51 @@ var CommunityDetailsPage = /** @class */ (function () {
             });
         });
     };
-    CommunityDetailsPage.prototype.approve = function (u) {
+    CommunityDetailsPage.prototype.remove = function () {
         return __awaiter(this, void 0, void 0, function () {
-            var e_3;
+            var c, e_3;
             return __generator(this, function (_a) {
                 switch (_a.label) {
                     case 0:
-                        _a.trys.push([0, 2, , 3]);
-                        return [4 /*yield*/, this.data.approveMember(this.community, u.uid)];
+                        if (this.busy) {
+                            return [2 /*return*/];
+                        }
+                        c = this.community;
+                        return [4 /*yield*/, this.ui.confirm('Delete community', 'Delete ' + c.name + '? All members will be removed. Posts and games stay, without the community. This cannot be undone.', 'Delete', true)];
                     case 1:
-                        _a.sent();
-                        this.memberKey = '';
-                        return [3 /*break*/, 3];
+                        if (!(_a.sent())) {
+                            return [2 /*return*/];
+                        }
+                        this.busy = true;
+                        _a.label = 2;
                     case 2:
+                        _a.trys.push([2, 4, 5, 6]);
+                        return [4 /*yield*/, this.data.deleteCommunity(c)];
+                    case 3:
+                        _a.sent();
+                        this.ui.toast('Community deleted', 'info');
+                        this.nav.pop();
+                        return [3 /*break*/, 6];
+                    case 4:
                         e_3 = _a.sent();
                         this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e_3), 'error');
-                        return [3 /*break*/, 3];
-                    case 3: return [2 /*return*/];
+                        return [3 /*break*/, 6];
+                    case 5:
+                        this.busy = false;
+                        return [7 /*endfinally*/];
+                    case 6: return [2 /*return*/];
                 }
             });
         });
     };
-    CommunityDetailsPage.prototype.decline = function (u) {
+    CommunityDetailsPage.prototype.approve = function (u) {
         return __awaiter(this, void 0, void 0, function () {
             var e_4;
             return __generator(this, function (_a) {
                 switch (_a.label) {
                     case 0:
                         _a.trys.push([0, 2, , 3]);
-                        return [4 /*yield*/, this.data.declineMember(this.community, u.uid)];
+                        return [4 /*yield*/, this.data.approveMember(this.community, u.uid)];
                     case 1:
                         _a.sent();
                         this.memberKey = '';
@@ -1662,6 +2264,27 @@ var CommunityDetailsPage = /** @class */ (function () {
             });
         });
     };
+    CommunityDetailsPage.prototype.decline = function (u) {
+        return __awaiter(this, void 0, void 0, function () {
+            var e_5;
+            return __generator(this, function (_a) {
+                switch (_a.label) {
+                    case 0:
+                        _a.trys.push([0, 2, , 3]);
+                        return [4 /*yield*/, this.data.declineMember(this.community, u.uid)];
+                    case 1:
+                        _a.sent();
+                        this.memberKey = '';
+                        return [3 /*break*/, 3];
+                    case 2:
+                        e_5 = _a.sent();
+                        this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e_5), 'error');
+                        return [3 /*break*/, 3];
+                    case 3: return [2 /*return*/];
+                }
+            });
+        });
+    };
     CommunityDetailsPage.prototype.hostGame = function () { this.nav.push(__WEBPACK_IMPORTED_MODULE_8__create_game_create_game__["a" /* CreateGamePage */], { communityId: this.community.id }); };
     CommunityDetailsPage.prototype.newPost = function () { this.nav.push(__WEBPACK_IMPORTED_MODULE_9__create_post_create_post__["a" /* CreatePostPage */], { communityId: this.community.id }); };
     CommunityDetailsPage.prototype.openGame = function (g) { this.nav.push(__WEBPACK_IMPORTED_MODULE_6__game_details_game_details__["a" /* GameDetailsPage */], { id: typeof g === 'string' ? g : g.id }); };
@@ -1669,7 +2292,7 @@ var CommunityDetailsPage = /** @class */ (function () {
         this.nav.push(__WEBPACK_IMPORTED_MODULE_7__player_profile_player_profile__["a" /* PlayerProfilePage */], { uid: uid });
     } };
     CommunityDetailsPage = __decorate([
-        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-community-details',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/community-details/community-details.html"*/'<ion-header no-border class="overlay-header">\n  <ion-navbar transparent></ion-navbar>\n</ion-header>\n\n<ion-content class="detail-page" fullscreen>\n  <div *ngIf="!community && !notFound" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n  <empty-state *ngIf="notFound" icon="alert" title="Community not found" text="It may have been removed."></empty-state>\n\n  <ng-container *ngIf="community">\n    <sport-cover [sport]="community.sport" [height]="220"></sport-cover>\n    <div class="sheet">\n      <div class="d-tag">{{ emoji }} {{ community.sport | uppercase }}<span *ngIf="community.isPrivate"> · PRIVATE</span></div>\n      <h1 class="d-title">{{ community.name }}</h1>\n      <div class="d-meta"><ion-icon name="pin"></ion-icon> {{ community.area }} · {{ (community.memberIds || []).length }} {{ (community.memberIds || []).length === 1 ? \'member\' : \'members\' }}<span *ngIf="community.schedule"> · {{ community.schedule }}</span></div>\n      <p class="d-desc">{{ community.description }}</p>\n\n      <button ion-button block round class="btn-primary" [class.btn-soft]="isMember || isPending" (click)="toggle()" [disabled]="busy">\n        <ion-spinner name="crescent" *ngIf="busy"></ion-spinner><span *ngIf="!busy">{{ btnText }}</span>\n      </button>\n\n      <div class="cta-row" *ngIf="isMember">\n        <button ion-button round outline small class="btn-outline grow" (click)="newPost()"><ion-icon name="create" start></ion-icon> Post</button>\n        <button ion-button round outline small class="btn-outline grow" (click)="hostGame()"><ion-icon name="calendar" start></ion-icon> Host game</button>\n      </div>\n\n      <div class="card" *ngIf="isOwner && pending.length">\n        <h4><ion-icon name="person-add"></ion-icon> Join requests ({{ pending.length }})</h4>\n        <div class="req-row" *ngFor="let u of pending">\n          <pa-avatar [name]="u.name" [photo]="u.photoURL" [size]="36"></pa-avatar>\n          <span class="grow">{{ u.name }}</span>\n          <button ion-button small round class="btn-small" (click)="approve(u)">Approve</button>\n          <button ion-button small round outline color="danger" (click)="decline(u)">Decline</button>\n        </div>\n      </div>\n\n      <div class="locked" *ngIf="locked">\n        <ion-icon name="lock"></ion-icon>\n        <p>This is a private community. Request access to see its posts, games and members.</p>\n      </div>\n\n      <ng-container *ngIf="!locked">\n        <ion-segment [(ngModel)]="segment" class="pa-segment">\n          <ion-segment-button value="posts">Posts</ion-segment-button>\n          <ion-segment-button value="games">Games</ion-segment-button>\n          <ion-segment-button value="members">Members</ion-segment-button>\n        </ion-segment>\n\n        <div *ngIf="segment === \'posts\'">\n          <post-card *ngFor="let p of posts" [post]="p" (openGame)="openGame($event)"></post-card>\n          <empty-state *ngIf="!posts.length" icon="chatbubbles" title="No posts yet" text="Be the first to post."></empty-state>\n        </div>\n        <div *ngIf="segment === \'games\'">\n          <game-card *ngFor="let g of games" [game]="g" (open)="openGame($event)"></game-card>\n          <empty-state *ngIf="!games.length" icon="calendar" title="No games scheduled" text="Host one for this community."></empty-state>\n        </div>\n        <div *ngIf="segment === \'members\'">\n          <div class="list-card" *ngFor="let m of members" (click)="openPlayer(m.uid)" tappable>\n            <pa-avatar [name]="m.name" [photo]="m.photoURL" [size]="44"></pa-avatar>\n            <div class="lc-main"><div class="lc-title">{{ m.name }} <small *ngIf="m.uid === community.ownerId" class="owner">Organiser</small></div>\n              <div class="lc-sub">{{ m.area }} · {{ m.level }}</div></div>\n          </div>\n        </div>\n      </ng-container>\n    </div>\n    <div class="nav-clearance"></div>\n  </ng-container>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/community-details/community-details.html"*/ }),
+        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-community-details',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/community-details/community-details.html"*/'<ion-header no-border class="overlay-header">\n  <ion-navbar transparent></ion-navbar>\n</ion-header>\n\n<ion-content class="detail-page" fullscreen>\n  <div *ngIf="!community && !notFound" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n  <empty-state *ngIf="notFound" icon="alert" title="Community not found" text="It may have been removed."></empty-state>\n\n  <ng-container *ngIf="community">\n    <sport-cover [sport]="community.sport" [height]="220"></sport-cover>\n    <div class="sheet">\n      <div class="d-tag">{{ emoji }} {{ community.sport | uppercase }}<span *ngIf="community.isPrivate"> · PRIVATE</span></div>\n      <h1 class="d-title">{{ community.name }}</h1>\n      <div class="d-meta"><ion-icon name="pin"></ion-icon> {{ community.area }} · {{ (community.memberIds || []).length }} {{ (community.memberIds || []).length === 1 ? \'member\' : \'members\' }}<span *ngIf="community.schedule"> · {{ community.schedule }}</span></div>\n      <p class="d-desc">{{ community.description }}</p>\n\n      <button ion-button block round class="btn-primary" *ngIf="!isOwner" [class.btn-soft]="isMember || isPending" (click)="toggle()" [disabled]="busy">\n        <ion-spinner name="crescent" *ngIf="busy"></ion-spinner><span *ngIf="!busy">{{ btnText }}</span>\n      </button>\n\n      <div class="cta-row" *ngIf="isMember">\n        <button ion-button round outline small class="btn-outline grow" (click)="newPost()"><ion-icon name="create" start></ion-icon> Post</button>\n        <button ion-button round outline small class="btn-outline grow" (click)="hostGame()"><ion-icon name="calendar" start></ion-icon> Host game</button>\n      </div>\n\n      <div class="card" *ngIf="isOwner && pending.length">\n        <h4><ion-icon name="person-add"></ion-icon> Join requests ({{ pending.length }})</h4>\n        <div class="req-row" *ngFor="let u of pending">\n          <pa-avatar [name]="u.name" [photo]="u.photoURL" [size]="36"></pa-avatar>\n          <span class="grow">{{ u.name }}</span>\n          <button ion-button small round class="btn-small" (click)="approve(u)">Approve</button>\n          <button ion-button small round outline color="danger" (click)="decline(u)">Decline</button>\n        </div>\n      </div>\n\n      <div class="locked" *ngIf="locked">\n        <ion-icon name="lock"></ion-icon>\n        <p>This is a private community. Request access to see its posts, games and members.</p>\n      </div>\n\n      <ng-container *ngIf="!locked">\n        <ion-segment [(ngModel)]="segment" class="pa-segment">\n          <ion-segment-button value="posts">Posts</ion-segment-button>\n          <ion-segment-button value="games">Games</ion-segment-button>\n          <ion-segment-button value="members">Members</ion-segment-button>\n        </ion-segment>\n\n        <div *ngIf="segment === \'posts\'">\n          <post-card *ngFor="let p of posts" [post]="p" (openGame)="openGame($event)"></post-card>\n          <empty-state *ngIf="!posts.length" icon="chatbubbles" title="No posts yet" text="Be the first to post."></empty-state>\n        </div>\n        <div *ngIf="segment === \'games\'">\n          <game-card *ngFor="let g of games" [game]="g" (open)="openGame($event)"></game-card>\n          <empty-state *ngIf="!games.length" icon="calendar" title="No games scheduled" text="Host one for this community."></empty-state>\n        </div>\n        <div *ngIf="segment === \'members\'">\n          <div class="list-card" *ngFor="let m of members" (click)="openPlayer(m.uid)" tappable>\n            <pa-avatar [name]="m.name" [photo]="m.photoURL" [size]="44"></pa-avatar>\n            <div class="lc-main"><div class="lc-title">{{ m.name }} <small *ngIf="m.uid === community.ownerId" class="owner">Organiser</small></div>\n              <div class="lc-sub">{{ m.area }} · {{ m.level }}</div></div>\n          </div>\n        </div>\n      </ng-container>\n    </div>\n    <button ion-button block clear color="danger" *ngIf="isOwner" (click)="remove()" [disabled]="busy">\n      <ion-spinner name="crescent" *ngIf="busy"></ion-spinner><span *ngIf="!busy"><ion-icon name="trash"></ion-icon>&nbsp; Delete community</span>\n    </button>\n    <div class="nav-clearance"></div>\n  </ng-container>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/community-details/community-details.html"*/ }),
         __metadata("design:paramtypes", [__WEBPACK_IMPORTED_MODULE_1_ionic_angular__["j" /* NavController */], __WEBPACK_IMPORTED_MODULE_1_ionic_angular__["k" /* NavParams */], __WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */],
             __WEBPACK_IMPORTED_MODULE_3__providers_data__["a" /* DataProvider */], __WEBPACK_IMPORTED_MODULE_4__providers_ui__["a" /* UiProvider */]])
     ], CommunityDetailsPage);
@@ -1710,7 +2333,171 @@ var PRICES = [0, 2, 3, 5, 8];
 
 /***/ }),
 
-/***/ 348:
+/***/ 35:
+/***/ (function(module, __webpack_exports__, __webpack_require__) {
+
+"use strict";
+/* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return PlayerProfilePage; });
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__providers_utils__ = __webpack_require__(16);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__game_details_game_details__ = __webpack_require__(23);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__community_details_community_details__ = __webpack_require__(29);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__follow_list_follow_list__ = __webpack_require__(117);
+var __assign = (this && this.__assign) || function () {
+    __assign = Object.assign || function(t) {
+        for (var s, i = 1, n = arguments.length; i < n; i++) {
+            s = arguments[i];
+            for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p))
+                t[p] = s[p];
+        }
+        return t;
+    };
+    return __assign.apply(this, arguments);
+};
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : new P(function (resolve) { resolve(result.value); }).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+var __generator = (this && this.__generator) || function (thisArg, body) {
+    var _ = { label: 0, sent: function() { if (t[0] & 1) throw t[1]; return t[1]; }, trys: [], ops: [] }, f, y, t, g;
+    return g = { next: verb(0), "throw": verb(1), "return": verb(2) }, typeof Symbol === "function" && (g[Symbol.iterator] = function() { return this; }), g;
+    function verb(n) { return function (v) { return step([n, v]); }; }
+    function step(op) {
+        if (f) throw new TypeError("Generator is already executing.");
+        while (_) try {
+            if (f = 1, y && (t = op[0] & 2 ? y["return"] : op[0] ? y["throw"] || ((t = y["return"]) && t.call(y), 0) : y.next) && !(t = t.call(y, op[1])).done) return t;
+            if (y = 0, t) op = [op[0] & 2, t.value];
+            switch (op[0]) {
+                case 0: case 1: t = op; break;
+                case 4: _.label++; return { value: op[1], done: false };
+                case 5: _.label++; y = op[1]; op = [0]; continue;
+                case 7: op = _.ops.pop(); _.trys.pop(); continue;
+                default:
+                    if (!(t = _.trys, t = t.length > 0 && t[t.length - 1]) && (op[0] === 6 || op[0] === 2)) { _ = 0; continue; }
+                    if (op[0] === 3 && (!t || (op[1] > t[0] && op[1] < t[3]))) { _.label = op[1]; break; }
+                    if (op[0] === 6 && _.label < t[1]) { _.label = t[1]; t = op; break; }
+                    if (t && _.label < t[2]) { _.label = t[2]; _.ops.push(op); break; }
+                    if (t[2]) _.ops.pop();
+                    _.trys.pop(); continue;
+            }
+            op = body.call(thisArg, _);
+        } catch (e) { op = [6, e]; y = 0; } finally { f = t = 0; }
+        if (op[0] & 5) throw op[1]; return { value: op[0] ? op[1] : void 0, done: true };
+    }
+};
+
+
+
+
+
+
+
+
+
+var PlayerProfilePage = /** @class */ (function () {
+    function PlayerProfilePage(nav, params, auth, data, ui) {
+        var _this = this;
+        this.nav = nav;
+        this.auth = auth;
+        this.data = data;
+        this.ui = ui;
+        this.notFound = false;
+        this.posts = [];
+        this.games = [];
+        this.busy = false;
+        this.subs = [];
+        var uid = params.get('uid');
+        this.subs.push(this.auth.profile$.subscribe(function (p) { return _this.me = p; }));
+        this.subs.push(this.data.watchUser(uid).subscribe(function (u) {
+            _this.user = u ? __assign({}, u, { uid: uid }) : null;
+            _this.notFound = !u;
+        }, function (e) { return _this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e), 'error'); }));
+        this.subs.push(this.data.watchUserPosts(uid).subscribe(function (p) { return _this.posts = p.sort(function (a, b) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["o" /* toDate */])(b.createdAt).getTime() - Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["o" /* toDate */])(a.createdAt).getTime(); }); }, function () { }));
+        this.subs.push(this.data.watchMyGames(uid).subscribe(function (g) { return _this.games = g; }, function () { }));
+    }
+    PlayerProfilePage.prototype.ngOnDestroy = function () { this.subs.forEach(function (s) { return s.unsubscribe(); }); };
+    Object.defineProperty(PlayerProfilePage.prototype, "following", {
+        get: function () { return !!this.me && !!this.user && (this.me.followingIds || []).indexOf(this.user.uid) > -1; },
+        enumerable: true,
+        configurable: true
+    });
+    Object.defineProperty(PlayerProfilePage.prototype, "upcoming", {
+        get: function () { return this.games.filter(function (g) { return !Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["e" /* gameEnded */])(g); }); },
+        enumerable: true,
+        configurable: true
+    });
+    PlayerProfilePage.prototype.toggleFollow = function () {
+        return __awaiter(this, void 0, void 0, function () {
+            var _a, e_1;
+            return __generator(this, function (_b) {
+                switch (_b.label) {
+                    case 0:
+                        if (this.busy) {
+                            return [2 /*return*/];
+                        }
+                        this.busy = true;
+                        _b.label = 1;
+                    case 1:
+                        _b.trys.push([1, 6, 7, 8]);
+                        if (!this.following) return [3 /*break*/, 3];
+                        return [4 /*yield*/, this.data.unfollow(this.user)];
+                    case 2:
+                        _a = _b.sent();
+                        return [3 /*break*/, 5];
+                    case 3: return [4 /*yield*/, this.data.follow(this.user)];
+                    case 4:
+                        _a = _b.sent();
+                        _b.label = 5;
+                    case 5:
+                        _a;
+                        return [3 /*break*/, 8];
+                    case 6:
+                        e_1 = _b.sent();
+                        this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e_1), 'error');
+                        return [3 /*break*/, 8];
+                    case 7:
+                        this.busy = false;
+                        return [7 /*endfinally*/];
+                    case 8: return [2 /*return*/];
+                }
+            });
+        });
+    };
+    PlayerProfilePage.prototype.openFollows = function (mode) { this.nav.push(__WEBPACK_IMPORTED_MODULE_8__follow_list_follow_list__["a" /* FollowListPage */], { uid: this.user.uid, mode: mode }); };
+    PlayerProfilePage.prototype.openGame = function (g) { this.nav.push(__WEBPACK_IMPORTED_MODULE_6__game_details_game_details__["a" /* GameDetailsPage */], { id: typeof g === 'string' ? g : g.id }); };
+    PlayerProfilePage.prototype.openCommunity = function (p) { if (p.communityId) {
+        this.nav.push(__WEBPACK_IMPORTED_MODULE_7__community_details_community_details__["a" /* CommunityDetailsPage */], { id: p.communityId });
+    } };
+    PlayerProfilePage = __decorate([
+        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-player-profile',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/player-profile/player-profile.html"*/'<ion-header no-border class="tab-header">\n  <ion-navbar transparent><ion-title>Player</ion-title></ion-navbar>\n</ion-header>\n\n<ion-content class="tab-page">\n  <div *ngIf="!user && !notFound" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n  <empty-state *ngIf="notFound" icon="person" title="Player not found" text="This account may have been removed."></empty-state>\n\n  <ng-container *ngIf="user">\n    <profile-card [user]="user" [gamesCount]="games.length"\n      (followersTap)="openFollows(\'followers\')" (followingTap)="openFollows(\'following\')">\n      <button ion-button small round class="btn-small" [outline]="following" (click)="toggleFollow()" [disabled]="busy">\n        {{ following ? \'Following\' : \'Follow\' }}</button>\n    </profile-card>\n\n    <div class="sec-head"><h3>Upcoming games</h3></div>\n    <game-card *ngFor="let g of upcoming" [game]="g" (open)="openGame($event)"></game-card>\n    <empty-state *ngIf="!upcoming.length" icon="calendar" title="No upcoming games" text=""></empty-state>\n\n    <div class="sec-head"><h3>Posts ({{ posts.length }})</h3></div>\n    <post-card *ngFor="let p of posts" [post]="p" (openGame)="openGame($event)" (openCommunity)="openCommunity($event)"></post-card>\n    <empty-state *ngIf="!posts.length" icon="images" title="No posts yet" text=""></empty-state>\n  </ng-container>\n  <div class="nav-clearance"></div>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/player-profile/player-profile.html"*/ }),
+        __metadata("design:paramtypes", [__WEBPACK_IMPORTED_MODULE_1_ionic_angular__["j" /* NavController */], __WEBPACK_IMPORTED_MODULE_1_ionic_angular__["k" /* NavParams */], __WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */],
+            __WEBPACK_IMPORTED_MODULE_3__providers_data__["a" /* DataProvider */], __WEBPACK_IMPORTED_MODULE_4__providers_ui__["a" /* UiProvider */]])
+    ], PlayerProfilePage);
+    return PlayerProfilePage;
+}());
+
+//# sourceMappingURL=player-profile.js.map
+
+/***/ }),
+
+/***/ 351:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -1718,10 +2505,10 @@ var PRICES = [0, 2, 3, 5, 8];
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__angular_forms__ = __webpack_require__(18);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_auth__ = __webpack_require__(9);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__register_register__ = __webpack_require__(349);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__forgot_password_forgot_password__ = __webpack_require__(350);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_auth__ = __webpack_require__(8);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__register_register__ = __webpack_require__(352);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__forgot_password_forgot_password__ = __webpack_require__(353);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -1829,7 +2616,7 @@ var LoginPage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 349:
+/***/ 352:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -1837,8 +2624,8 @@ var LoginPage = /** @class */ (function () {
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__angular_forms__ = __webpack_require__(18);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_auth__ = __webpack_require__(9);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_auth__ = __webpack_require__(8);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__models_models__ = __webpack_require__(34);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
@@ -1974,7 +2761,7 @@ var RegisterPage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 350:
+/***/ 353:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -1982,8 +2769,8 @@ var RegisterPage = /** @class */ (function () {
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__angular_forms__ = __webpack_require__(18);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_auth__ = __webpack_require__(9);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_auth__ = __webpack_require__(8);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -2089,20 +2876,22 @@ var ForgotPasswordPage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 351:
+/***/ 354:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return TabsPage; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__home_home__ = __webpack_require__(352);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__discover_discover__ = __webpack_require__(354);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__community_community__ = __webpack_require__(355);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__profile_profile__ = __webpack_require__(356);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__create_game_create_game__ = __webpack_require__(61);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__create_post_create_post__ = __webpack_require__(62);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__create_community_create_community__ = __webpack_require__(116);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__home_home__ = __webpack_require__(355);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__discover_discover__ = __webpack_require__(357);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__community_community__ = __webpack_require__(358);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__profile_profile__ = __webpack_require__(359);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__create_game_create_game__ = __webpack_require__(62);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__create_post_create_post__ = __webpack_require__(63);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__create_community_create_community__ = __webpack_require__(119);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_9__game_details_game_details__ = __webpack_require__(23);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_10__providers_ui__ = __webpack_require__(10);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -2121,16 +2910,26 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 
 
 
+
+
 var TabsPage = /** @class */ (function () {
-    function TabsPage(actionSheetCtrl, app) {
+    function TabsPage(actionSheetCtrl, app, ui) {
         this.actionSheetCtrl = actionSheetCtrl;
         this.app = app;
+        this.ui = ui;
         this.home = __WEBPACK_IMPORTED_MODULE_2__home_home__["a" /* HomePage */];
         this.discover = __WEBPACK_IMPORTED_MODULE_3__discover_discover__["a" /* DiscoverPage */];
         this.community = __WEBPACK_IMPORTED_MODULE_4__community_community__["a" /* CommunityPage */];
         this.profile = __WEBPACK_IMPORTED_MODULE_5__profile_profile__["a" /* ProfilePage */];
         this.lastIndex = 0;
     }
+    TabsPage.prototype.ionViewDidEnter = function () {
+        var _this = this;
+        var id = this.ui.takePendingGame();
+        if (id) {
+            setTimeout(function () { return _this.app.getRootNavs()[0].push(__WEBPACK_IMPORTED_MODULE_9__game_details_game_details__["a" /* GameDetailsPage */], { id: id }); }, 0);
+        }
+    };
     TabsPage.prototype.onChange = function (tab) {
         if (tab && tab.index !== 2) {
             this.lastIndex = tab.index;
@@ -2158,7 +2957,7 @@ var TabsPage = /** @class */ (function () {
     ], TabsPage.prototype, "tabs", void 0);
     TabsPage = __decorate([
         Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-tabs',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/tabs/tabs.html"*/'<ion-tabs #tabs tabsPlacement="bottom" class="floating-tabs" (ionChange)="onChange($event)">\n  <ion-tab [root]="home" tabTitle="Home" tabIcon="home"></ion-tab>\n  <ion-tab [root]="discover" tabTitle="Discover" tabIcon="compass"></ion-tab>\n  <ion-tab tabIcon="add" (ionSelect)="create()" tabsHideOnSubPages="false" class="tab-create"></ion-tab>\n  <ion-tab [root]="community" tabTitle="Community" tabIcon="people"></ion-tab>\n  <ion-tab [root]="profile" tabTitle="Profile" tabIcon="person"></ion-tab>\n</ion-tabs>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/tabs/tabs.html"*/ }),
-        __metadata("design:paramtypes", [__WEBPACK_IMPORTED_MODULE_1_ionic_angular__["a" /* ActionSheetController */], __WEBPACK_IMPORTED_MODULE_1_ionic_angular__["c" /* App */]])
+        __metadata("design:paramtypes", [__WEBPACK_IMPORTED_MODULE_1_ionic_angular__["a" /* ActionSheetController */], __WEBPACK_IMPORTED_MODULE_1_ionic_angular__["c" /* App */], __WEBPACK_IMPORTED_MODULE_10__providers_ui__["a" /* UiProvider */]])
     ], TabsPage);
     return TabsPage;
 }());
@@ -2167,23 +2966,23 @@ var TabsPage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 352:
+/***/ 355:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return HomePage; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__models_models__ = __webpack_require__(34);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__providers_utils__ = __webpack_require__(16);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__game_details_game_details__ = __webpack_require__(25);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__my_games_my_games__ = __webpack_require__(115);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_9__notifications_notifications__ = __webpack_require__(353);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__game_details_game_details__ = __webpack_require__(23);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__my_games_my_games__ = __webpack_require__(118);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_9__notifications_notifications__ = __webpack_require__(356);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_10__community_details_community_details__ = __webpack_require__(29);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_11__player_profile_player_profile__ = __webpack_require__(37);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_11__player_profile_player_profile__ = __webpack_require__(35);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -2238,7 +3037,8 @@ var HomePage = /** @class */ (function () {
         if (!me) {
             return;
         }
-        var upcoming = this.games.filter(function (g) { return g.playerIds.indexOf(me.uid) > -1; });
+        var open = this.games.filter(function (g) { return !Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["e" /* gameEnded */])(g); });
+        var upcoming = open.filter(function (g) { return g.playerIds.indexOf(me.uid) > -1; });
         this.myUpcoming = upcoming;
         var score = function (g) {
             var s = 0;
@@ -2251,8 +3051,8 @@ var HomePage = /** @class */ (function () {
             s -= Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["a" /* areaDistance */])(me.area, g.area) / 5;
             return s;
         };
-        this.recommended = this.games
-            .filter(function (g) { return g.playerIds.indexOf(me.uid) === -1 && Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["k" /* spotsLeft */])(g) > 0; })
+        this.recommended = open
+            .filter(function (g) { return g.playerIds.indexOf(me.uid) === -1 && Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["m" /* spotsLeft */])(g) > 0; })
             .sort(function (a, b) { return score(b) - score(a); }).slice(0, 6);
     };
     Object.defineProperty(HomePage.prototype, "firstName", {
@@ -2282,9 +3082,9 @@ var HomePage = /** @class */ (function () {
         enumerable: true,
         configurable: true
     });
-    HomePage.prototype.when = function (g) { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["e" /* gameWhen */])(g.startAt); };
-    HomePage.prototype.price = function (g) { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["g" /* priceLabel */])(g.price); };
-    HomePage.prototype.emoji = function (g) { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["j" /* sportInfo */])(g.sport).emoji; };
+    HomePage.prototype.when = function (g) { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["g" /* gameWhen */])(g.startAt); };
+    HomePage.prototype.price = function (g) { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["i" /* priceLabel */])(g.price); };
+    HomePage.prototype.emoji = function (g) { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["l" /* sportInfo */])(g.sport).emoji; };
     HomePage.prototype.tabs = function () { return this.nav.parent; };
     HomePage.prototype.goDiscover = function (sport) {
         this.ui.pendingSport = sport || null;
@@ -2318,20 +3118,20 @@ var HomePage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 353:
+/***/ 356:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return NotificationsPage; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__providers_utils__ = __webpack_require__(16);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__game_details_game_details__ = __webpack_require__(25);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__game_details_game_details__ = __webpack_require__(23);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__community_details_community_details__ = __webpack_require__(29);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__player_profile_player_profile__ = __webpack_require__(37);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__player_profile_player_profile__ = __webpack_require__(35);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -2340,6 +3140,41 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : new P(function (resolve) { resolve(result.value); }).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+var __generator = (this && this.__generator) || function (thisArg, body) {
+    var _ = { label: 0, sent: function() { if (t[0] & 1) throw t[1]; return t[1]; }, trys: [], ops: [] }, f, y, t, g;
+    return g = { next: verb(0), "throw": verb(1), "return": verb(2) }, typeof Symbol === "function" && (g[Symbol.iterator] = function() { return this; }), g;
+    function verb(n) { return function (v) { return step([n, v]); }; }
+    function step(op) {
+        if (f) throw new TypeError("Generator is already executing.");
+        while (_) try {
+            if (f = 1, y && (t = op[0] & 2 ? y["return"] : op[0] ? y["throw"] || ((t = y["return"]) && t.call(y), 0) : y.next) && !(t = t.call(y, op[1])).done) return t;
+            if (y = 0, t) op = [op[0] & 2, t.value];
+            switch (op[0]) {
+                case 0: case 1: t = op; break;
+                case 4: _.label++; return { value: op[1], done: false };
+                case 5: _.label++; y = op[1]; op = [0]; continue;
+                case 7: op = _.ops.pop(); _.trys.pop(); continue;
+                default:
+                    if (!(t = _.trys, t = t.length > 0 && t[t.length - 1]) && (op[0] === 6 || op[0] === 2)) { _ = 0; continue; }
+                    if (op[0] === 3 && (!t || (op[1] > t[0] && op[1] < t[3]))) { _.label = op[1]; break; }
+                    if (op[0] === 6 && _.label < t[1]) { _.label = t[1]; t = op; break; }
+                    if (t && _.label < t[2]) { _.label = t[2]; _.ops.push(op); break; }
+                    if (t[2]) _.ops.pop();
+                    _.trys.pop(); continue;
+            }
+            op = body.call(thisArg, _);
+        } catch (e) { op = [6, e]; y = 0; } finally { f = t = 0; }
+        if (op[0] & 5) throw op[1]; return { value: op[0] ? op[1] : void 0, done: true };
+    }
 };
 
 
@@ -2373,8 +3208,29 @@ var NotificationsPage = /** @class */ (function () {
         configurable: true
     });
     NotificationsPage.prototype.icon = function (n) { return ICONS[n.type] || 'notifications'; };
-    NotificationsPage.prototype.ago = function (n) { return n.createdAt ? Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["l" /* timeAgo */])(n.createdAt) : 'now'; };
+    NotificationsPage.prototype.ago = function (n) { return n.createdAt ? Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["n" /* timeAgo */])(n.createdAt) : 'now'; };
     NotificationsPage.prototype.markAll = function () { this.data.markAllRead(this.auth.uid, this.items).catch(function () { }); };
+    NotificationsPage.prototype.remove = function (n, ev) {
+        var _this = this;
+        ev.stopPropagation();
+        this.data.deleteNotification(this.auth.uid, n.id).catch(function (e) { return _this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e), 'error'); });
+    };
+    NotificationsPage.prototype.clearAll = function () {
+        return __awaiter(this, void 0, void 0, function () {
+            var _this = this;
+            return __generator(this, function (_a) {
+                switch (_a.label) {
+                    case 0: return [4 /*yield*/, this.ui.confirm('Delete all notifications', 'All your notifications will be removed permanently.', 'Delete all', true)];
+                    case 1:
+                        if (!(_a.sent())) {
+                            return [2 /*return*/];
+                        }
+                        this.data.clearNotifications(this.auth.uid).catch(function (e) { return _this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e), 'error'); });
+                        return [2 /*return*/];
+                }
+            });
+        });
+    };
     NotificationsPage.prototype.open = function (n) {
         this.data.markAllRead(this.auth.uid, [n]).catch(function () { });
         if (!n.link) {
@@ -2391,7 +3247,7 @@ var NotificationsPage = /** @class */ (function () {
         }
     };
     NotificationsPage = __decorate([
-        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-notifications',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/notifications/notifications.html"*/'<ion-header no-border class="tab-header">\n  <ion-navbar transparent>\n    <ion-title class="big-title">Notifications</ion-title>\n    <ion-buttons end>\n      <button ion-button clear small color="primary" [disabled]="!unread" (click)="markAll()">Mark all read</button>\n    </ion-buttons>\n  </ion-navbar>\n</ion-header>\n\n<ion-content class="tab-page">\n  <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n  <div class="list-card" *ngFor="let n of items" [class.unread]="!n.read" (click)="open(n)" tappable>\n    <div class="lc-icon"><ion-icon [name]="icon(n)"></ion-icon></div>\n    <div class="lc-main">\n      <div class="lc-title normal">{{ n.text }}</div>\n      <div class="lc-sub small">{{ ago(n) }}</div>\n    </div>\n    <span class="unread-dot" *ngIf="!n.read"></span>\n  </div>\n  <empty-state *ngIf="!loading && !items.length" icon="notifications-off" title="All caught up"\n    text="You\'ll be notified when players join your games, follow you or comment."></empty-state>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/notifications/notifications.html"*/ }),
+        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-notifications',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/notifications/notifications.html"*/'<ion-header no-border class="tab-header">\n  <ion-navbar transparent>\n    <ion-title class="big-title">Notifications</ion-title>\n    <ion-buttons end>\n      <button ion-button clear small color="primary" [disabled]="!unread" (click)="markAll()">Mark all read</button>\n    </ion-buttons>\n  </ion-navbar>\n</ion-header>\n\n<ion-content class="tab-page">\n  <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n  <div class="list-card" *ngFor="let n of items" [class.unread]="!n.read" (click)="open(n)" tappable>\n    <div class="lc-icon"><ion-icon [name]="icon(n)"></ion-icon></div>\n    <div class="lc-main">\n      <div class="lc-title normal">{{ n.text }}</div>\n      <div class="lc-sub small">{{ ago(n) }}</div>\n    </div>\n    <span class="unread-dot" *ngIf="!n.read"></span>\n    <button ion-button clear icon-only small color="medium" (click)="remove(n, $event)" aria-label="Delete notification">\n      <ion-icon name="trash"></ion-icon></button>\n  </div>\n  <button ion-button block clear color="danger" *ngIf="items.length" (click)="clearAll()">Delete all</button>\n  <empty-state *ngIf="!loading && !items.length" icon="notifications-off" title="All caught up"\n    text="You\'ll be notified when players join your games, follow you or comment."></empty-state>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/notifications/notifications.html"*/ }),
         __metadata("design:paramtypes", [__WEBPACK_IMPORTED_MODULE_1_ionic_angular__["j" /* NavController */], __WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */], __WEBPACK_IMPORTED_MODULE_3__providers_data__["a" /* DataProvider */], __WEBPACK_IMPORTED_MODULE_4__providers_ui__["a" /* UiProvider */]])
     ], NotificationsPage);
     return NotificationsPage;
@@ -2401,20 +3257,20 @@ var NotificationsPage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 354:
+/***/ 357:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return DiscoverPage; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__models_models__ = __webpack_require__(34);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__providers_utils__ = __webpack_require__(16);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__game_details_game_details__ = __webpack_require__(25);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__player_profile_player_profile__ = __webpack_require__(37);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__game_details_game_details__ = __webpack_require__(23);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__player_profile_player_profile__ = __webpack_require__(35);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_9__community_details_community_details__ = __webpack_require__(29);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
@@ -2524,11 +3380,10 @@ var DiscoverPage = /** @class */ (function () {
     Object.defineProperty(DiscoverPage.prototype, "fGames", {
         get: function () {
             var _this = this;
-            return this.games.filter(function (g) {
-                return (!_this.sport || g.sport === _this.sport) && (!_this.level || g.level === _this.level) &&
-                    (!_this.area || g.area === _this.area) && (!_this.venueFilter || g.venue === _this.venueFilter) &&
-                    _this.q(g.title, g.venue, g.area, g.sport);
-            });
+            return this.games.filter(function (g) { return !Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["e" /* gameEnded */])(g) &&
+                (!_this.sport || g.sport === _this.sport) && (!_this.level || g.level === _this.level) &&
+                (!_this.area || g.area === _this.area) && (!_this.venueFilter || g.venue === _this.venueFilter) &&
+                _this.q(g.title, g.venue, g.area, g.sport); });
         },
         enumerable: true,
         configurable: true
@@ -2565,7 +3420,7 @@ var DiscoverPage = /** @class */ (function () {
         enumerable: true,
         configurable: true
     });
-    DiscoverPage.prototype.emoji = function (s) { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["j" /* sportInfo */])(s).emoji; };
+    DiscoverPage.prototype.emoji = function (s) { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["l" /* sportInfo */])(s).emoji; };
     DiscoverPage.prototype.isFollowing = function (p) { return this.me && (this.me.followingIds || []).indexOf(p.uid) > -1; };
     DiscoverPage.prototype.isMember = function (c) { return (c.memberIds || []).indexOf(this.auth.uid) > -1; };
     DiscoverPage.prototype.isPending = function (c) { return (c.pendingIds || []).indexOf(this.auth.uid) > -1; };
@@ -2635,7 +3490,7 @@ var DiscoverPage = /** @class */ (function () {
     DiscoverPage.prototype.openPlayer = function (p) { this.nav.push(__WEBPACK_IMPORTED_MODULE_8__player_profile_player_profile__["a" /* PlayerProfilePage */], { uid: p.uid }); };
     DiscoverPage.prototype.openCommunity = function (c) { this.nav.push(__WEBPACK_IMPORTED_MODULE_9__community_details_community_details__["a" /* CommunityDetailsPage */], { id: c.id }); };
     DiscoverPage = __decorate([
-        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-discover',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/discover/discover.html"*/'<ion-header no-border class="tab-header">\n  <ion-toolbar transparent>\n    <ion-title class="big-title">Discover</ion-title>\n  </ion-toolbar>\n  <ion-toolbar transparent class="seg-bar">\n    <ion-segment [(ngModel)]="segment" (ionChange)="segmentChanged()" class="pa-segment">\n      <ion-segment-button value="games">Games</ion-segment-button>\n      <ion-segment-button value="players">Players</ion-segment-button>\n      <ion-segment-button value="communities">Communities</ion-segment-button>\n      <ion-segment-button value="venues">Venues</ion-segment-button>\n    </ion-segment>\n  </ion-toolbar>\n  <ion-toolbar transparent class="search-bar">\n    <ion-searchbar [(ngModel)]="query" [placeholder]="\'Search \' + segment + \'…\'" [showCancelButton]="false" debounce="200"></ion-searchbar>\n  </ion-toolbar>\n</ion-header>\n\n<ion-content class="tab-page">\n  <div class="filters">\n    <div class="f-label">SPORT</div>\n    <div class="chip-row scroll">\n      <button class="pa-chip" [class.active]="!sport" (click)="setSport(\'\')">All</button>\n      <button class="pa-chip" *ngFor="let s of sports" [class.active]="sport === s.key" (click)="setSport(s.key)"><span class="em">{{ s.emoji }}</span>{{ s.key }}</button>\n    </div>\n    <ng-container *ngIf="segment === \'games\' || segment === \'players\' || segment === \'communities\'">\n      <div class="f-label">SKILL</div>\n      <div class="chip-row scroll">\n        <button class="pa-chip" [class.active]="!level" (click)="setLevel(\'\')">Any</button>\n        <button class="pa-chip" *ngFor="let l of levels" [class.active]="level === l" (click)="setLevel(l)">{{ l }}</button>\n      </div>\n    </ng-container>\n    <div class="f-label">LOCATION</div>\n    <div class="chip-row scroll">\n      <button class="pa-chip" [class.active]="!area" (click)="setArea(\'\')">All Bahrain</button>\n      <button class="pa-chip" *ngFor="let a of areas" [class.active]="area === a.name" (click)="setArea(a.name)">{{ a.name }}</button>\n    </div>\n    <div class="chip-row" *ngIf="venueFilter && segment === \'games\'">\n      <button class="pa-chip active" (click)="clearVenue()"><ion-icon name="pin"></ion-icon> {{ venueFilter }} <ion-icon name="close"></ion-icon></button>\n    </div>\n  </div>\n\n  <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n\n  <!-- GAMES -->\n  <div *ngIf="segment === \'games\'">\n    <div class="count">{{ fGames.length }} game{{ fGames.length === 1 ? \'\' : \'s\' }} found</div>\n    <game-card *ngFor="let g of fGames" [game]="g" (open)="openGame($event)"></game-card>\n    <empty-state *ngIf="!loading && !fGames.length" icon="search" title="No games match" text="Try different filters or host your own game."></empty-state>\n  </div>\n\n  <!-- PLAYERS -->\n  <div *ngIf="segment === \'players\'">\n    <div class="count">{{ fPlayers.length }} player{{ fPlayers.length === 1 ? \'\' : \'s\' }} found</div>\n    <div class="list-card" *ngFor="let p of fPlayers" (click)="openPlayer(p)" tappable>\n      <pa-avatar [name]="p.name" [photo]="p.photoURL" [size]="52"></pa-avatar>\n      <div class="lc-main">\n        <div class="lc-title">{{ p.name }}</div>\n        <div class="lc-sub">{{ p.area }} · {{ p.level }}</div>\n        <div class="lc-sub small">{{ (p.sports || []).join(\' · \') }}<span *ngIf="p.rating"> · ★ {{ p.rating }}</span></div>\n      </div>\n      <button ion-button small round [outline]="isFollowing(p)" class="btn-small" (click)="toggleFollow(p, $event)">\n        {{ isFollowing(p) ? \'Following\' : \'Follow\' }}</button>\n    </div>\n    <empty-state *ngIf="!fPlayers.length" icon="people" title="No players found" text="Try different filters."></empty-state>\n  </div>\n\n  <!-- COMMUNITIES -->\n  <div *ngIf="segment === \'communities\'">\n    <div class="count">{{ fCommunities.length }} communities</div>\n    <div class="list-card" *ngFor="let c of fCommunities" (click)="openCommunity(c)" tappable>\n      <div class="lc-emoji">{{ emoji(c.sport) }}</div>\n      <div class="lc-main">\n        <div class="lc-title">{{ c.name }} <ion-icon name="lock" *ngIf="c.isPrivate" class="lock"></ion-icon></div>\n        <div class="lc-sub">{{ c.area }} · {{ (c.memberIds || []).length }} {{ (c.memberIds || []).length === 1 ? \'member\' : \'members\' }}</div>\n      </div>\n      <button ion-button small round [outline]="isMember(c) || isPending(c)" class="btn-small" (click)="joinCommunity(c, $event)">\n        {{ isMember(c) ? \'Joined\' : isPending(c) ? \'Requested\' : (c.isPrivate ? \'Request access\' : \'Join\') }}</button>\n    </div>\n    <empty-state *ngIf="!fCommunities.length" icon="people" title="No communities" text="Start one from the + button."></empty-state>\n  </div>\n\n  <!-- VENUES -->\n  <div *ngIf="segment === \'venues\'">\n    <div class="count">{{ fVenues.length }} venues</div>\n    <div class="list-card" *ngFor="let v of fVenues">\n      <div class="lc-emoji">{{ emoji(v.sport) }}</div>\n      <div class="lc-main">\n        <div class="lc-title">{{ v.name }}</div>\n        <div class="lc-sub">{{ v.area }} · {{ v.sport }}</div>\n      </div>\n      <button ion-button small round outline class="btn-small" (click)="viewVenue(v)">View games</button>\n    </div>\n    <empty-state *ngIf="!fVenues.length" icon="pin" title="No venues" text="Venues will appear here."></empty-state>\n  </div>\n\n  <div class="nav-clearance"></div>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/discover/discover.html"*/ }),
+        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-discover',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/discover/discover.html"*/'<ion-header no-border class="tab-header">\n  <ion-toolbar transparent>\n    <ion-title class="big-title">Discover</ion-title>\n  </ion-toolbar>\n  <ion-toolbar transparent class="seg-bar">\n    <ion-segment [(ngModel)]="segment" (ionChange)="segmentChanged()" class="pa-segment">\n      <ion-segment-button value="games">Games</ion-segment-button>\n      <ion-segment-button value="players">Players</ion-segment-button>\n      <ion-segment-button value="communities">Communities</ion-segment-button>\n      <ion-segment-button value="venues">Venues</ion-segment-button>\n    </ion-segment>\n  </ion-toolbar>\n  <ion-toolbar transparent class="search-bar">\n    <ion-searchbar [(ngModel)]="query" [placeholder]="\'Search \' + segment + \'…\'" [showCancelButton]="false" debounce="200"></ion-searchbar>\n  </ion-toolbar>\n</ion-header>\n\n<ion-content class="tab-page">\n  <div class="filters">\n    <div class="f-label">SPORT</div>\n    <div class="chip-row scroll">\n      <button class="pa-chip" [class.active]="!sport" (click)="setSport(\'\')">All</button>\n      <button class="pa-chip" *ngFor="let s of sports" [class.active]="sport === s.key" (click)="setSport(s.key)"><span class="em">{{ s.emoji }}</span>{{ s.key }}</button>\n    </div>\n    <ng-container *ngIf="segment === \'games\' || segment === \'players\' || segment === \'communities\'">\n      <div class="f-label">SKILL</div>\n      <div class="chip-row scroll">\n        <button class="pa-chip" [class.active]="!level" (click)="setLevel(\'\')">Any</button>\n        <button class="pa-chip" *ngFor="let l of levels" [class.active]="level === l" (click)="setLevel(l)">{{ l }}</button>\n      </div>\n    </ng-container>\n    <div class="f-label">LOCATION</div>\n    <div class="chip-row scroll">\n      <button class="pa-chip" [class.active]="!area" (click)="setArea(\'\')">All Bahrain</button>\n      <button class="pa-chip" *ngFor="let a of areas" [class.active]="area === a.name" (click)="setArea(a.name)">{{ a.name }}</button>\n    </div>\n    <div class="chip-row" *ngIf="venueFilter && segment === \'games\'">\n      <button class="pa-chip active" (click)="clearVenue()"><ion-icon name="pin"></ion-icon> {{ venueFilter }} <ion-icon name="close"></ion-icon></button>\n    </div>\n  </div>\n\n  <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n\n  <!-- GAMES -->\n  <div *ngIf="segment === \'games\'">\n    <div class="count">{{ fGames.length }} game{{ fGames.length === 1 ? \'\' : \'s\' }} found</div>\n    <game-card *ngFor="let g of fGames" [game]="g" (open)="openGame($event)"></game-card>\n    <empty-state *ngIf="!loading && !fGames.length" icon="search" title="No games match" text="Try different filters or host your own game."></empty-state>\n  </div>\n\n  <!-- PLAYERS -->\n  <div *ngIf="segment === \'players\'">\n    <div class="count">{{ fPlayers.length }} player{{ fPlayers.length === 1 ? \'\' : \'s\' }} found</div>\n    <div class="list-card" *ngFor="let p of fPlayers" (click)="openPlayer(p)" tappable>\n      <pa-avatar [name]="p.name" [photo]="p.photoURL" [size]="52"></pa-avatar>\n      <div class="lc-main">\n        <div class="lc-title">{{ p.name }}</div>\n        <div class="lc-sub">{{ p.area }} · {{ p.level }}</div>\n        <div class="lc-sub small">{{ (p.sports || []).join(\' · \') }}<span *ngIf="p.rating"> · ★ {{ p.rating }}</span></div>\n      </div>\n      <button ion-button small round [outline]="isFollowing(p)" class="btn-small" (click)="toggleFollow(p, $event)">\n        {{ isFollowing(p) ? \'Following\' : \'Follow\' }}</button>\n    </div>\n    <empty-state *ngIf="!fPlayers.length" icon="people" title="No players found" text="Try different filters."></empty-state>\n  </div>\n\n  <!-- COMMUNITIES -->\n  <div *ngIf="segment === \'communities\'">\n    <div class="count">{{ fCommunities.length }} communities</div>\n    <div class="list-card" *ngFor="let c of fCommunities" (click)="openCommunity(c)" tappable>\n      <div class="lc-emoji">{{ emoji(c.sport) }}</div>\n      <div class="lc-main">\n        <div class="lc-title">{{ c.name }} <ion-icon name="lock" *ngIf="c.isPrivate" class="lock"></ion-icon></div>\n        <div class="lc-sub">{{ c.area }} · {{ (c.memberIds || []).length }} {{ (c.memberIds || []).length === 1 ? \'member\' : \'members\' }}</div>\n      </div>\n      <button ion-button small round [outline]="isMember(c) || isPending(c)" class="btn-small" *ngIf="c.ownerId !== me?.uid" (click)="joinCommunity(c, $event)">\n        {{ isMember(c) ? \'Joined\' : isPending(c) ? \'Requested\' : (c.isPrivate ? \'Request access\' : \'Join\') }}</button>\n    </div>\n    <empty-state *ngIf="!fCommunities.length" icon="people" title="No communities" text="Start one from the + button."></empty-state>\n  </div>\n\n  <!-- VENUES -->\n  <div *ngIf="segment === \'venues\'">\n    <div class="count">{{ fVenues.length }} venues</div>\n    <div class="list-card" *ngFor="let v of fVenues">\n      <div class="lc-emoji">{{ emoji(v.sport) }}</div>\n      <div class="lc-main">\n        <div class="lc-title">{{ v.name }}</div>\n        <div class="lc-sub">{{ v.area }} · {{ v.sport }}</div>\n      </div>\n      <button ion-button small round outline class="btn-small" (click)="viewVenue(v)">View games</button>\n    </div>\n    <empty-state *ngIf="!fVenues.length" icon="pin" title="No venues" text="Venues will appear here."></empty-state>\n  </div>\n\n  <div class="nav-clearance"></div>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/discover/discover.html"*/ }),
         __metadata("design:paramtypes", [__WEBPACK_IMPORTED_MODULE_1_ionic_angular__["j" /* NavController */], __WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */], __WEBPACK_IMPORTED_MODULE_3__providers_data__["a" /* DataProvider */],
             __WEBPACK_IMPORTED_MODULE_4__providers_ui__["a" /* UiProvider */]])
     ], DiscoverPage);
@@ -2646,23 +3501,23 @@ var DiscoverPage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 355:
+/***/ 358:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return CommunityPage; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__models_models__ = __webpack_require__(34);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__providers_utils__ = __webpack_require__(16);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__create_post_create_post__ = __webpack_require__(62);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__create_community_create_community__ = __webpack_require__(116);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__create_post_create_post__ = __webpack_require__(63);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__create_community_create_community__ = __webpack_require__(119);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_9__community_details_community_details__ = __webpack_require__(29);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_10__game_details_game_details__ = __webpack_require__(25);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_11__player_profile_player_profile__ = __webpack_require__(37);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_10__game_details_game_details__ = __webpack_require__(23);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_11__player_profile_player_profile__ = __webpack_require__(35);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -2768,7 +3623,7 @@ var CommunityPage = /** @class */ (function () {
             }
             return this.communities
                 .filter(function (c) { return (c.memberIds || []).indexOf(_this.me.uid) === -1 && (c.pendingIds || []).indexOf(_this.me.uid) === -1; })
-                .map(function (c) { return ({ c: c, m: Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["b" /* communityMatch */])(c, _this.me) }); })
+                .map(function (c) { return ({ c: c, m: Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["c" /* communityMatch */])(c, _this.me) }); })
                 .sort(function (a, b) { return b.m.score - a.m.score; }).slice(0, 5);
         },
         enumerable: true,
@@ -2786,7 +3641,7 @@ var CommunityPage = /** @class */ (function () {
         enumerable: true,
         configurable: true
     });
-    CommunityPage.prototype.emoji = function (s) { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["j" /* sportInfo */])(s).emoji; };
+    CommunityPage.prototype.emoji = function (s) { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["l" /* sportInfo */])(s).emoji; };
     CommunityPage.prototype.isMember = function (c) { return (c.memberIds || []).indexOf(this.auth.uid) > -1; };
     CommunityPage.prototype.isPending = function (c) { return (c.pendingIds || []).indexOf(this.auth.uid) > -1; };
     CommunityPage.prototype.join = function (c, ev) {
@@ -2834,7 +3689,7 @@ var CommunityPage = /** @class */ (function () {
         }
     };
     CommunityPage = __decorate([
-        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-community',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/community/community.html"*/'<ion-header no-border class="tab-header">\n  <ion-toolbar transparent>\n    <ion-title class="big-title">Community</ion-title>\n    <ion-buttons end>\n      <button ion-button icon-only class="round-fab" (click)="newCommunity()"><ion-icon name="add"></ion-icon></button>\n    </ion-buttons>\n  </ion-toolbar>\n  <ion-toolbar transparent class="seg-bar">\n    <ion-segment [(ngModel)]="segment" class="pa-segment">\n      <ion-segment-button value="feed">Feed</ion-segment-button>\n      <ion-segment-button value="communities">Communities</ion-segment-button>\n    </ion-segment>\n  </ion-toolbar>\n</ion-header>\n\n<ion-content class="tab-page">\n  <!-- FEED -->\n  <div *ngIf="segment === \'feed\'">\n    <div class="composer" (click)="newPost()" tappable>\n      <pa-avatar [name]="me?.name" [photo]="me?.photoURL" [size]="38"></pa-avatar>\n      <span>Share a game moment…</span>\n      <ion-icon name="image"></ion-icon>\n    </div>\n    <div class="chip-row">\n      <button class="pa-chip" [class.active]="feedMode === \'following\'" (click)="feedMode = \'following\'">Following</button>\n      <button class="pa-chip" [class.active]="feedMode === \'everyone\'" (click)="feedMode = \'everyone\'">Everyone</button>\n    </div>\n    <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n    <post-card *ngFor="let p of feed" [post]="p" (openGame)="openGame($event)" (openAuthor)="openAuthor($event)"\n      (openCommunity)="openCommunityOfPost($event)"></post-card>\n    <empty-state *ngIf="!loading && !feed.length" icon="chatbubbles" title="Nothing here yet"\n      text="Follow players, join communities or switch to Everyone."></empty-state>\n  </div>\n\n  <!-- COMMUNITIES -->\n  <div *ngIf="segment === \'communities\'">\n    <ng-container *ngIf="recommended.length">\n      <div class="sec-head"><h3>Recommended Communities</h3></div>\n      <p class="sub-note"><ion-icon name="sparkles"></ion-icon> Simulated AI matches based on your sports, level, area &amp; availability</p>\n      <div class="hscroll">\n        <div class="match-card" *ngFor="let r of recommended" (click)="openCommunity(r.c)" tappable>\n          <div class="mc-cover" [ngClass]="\'sc-\' + r.c.sport.toLowerCase()">\n            <span class="mc-badge">{{ r.m.score }}% match</span>\n            <span class="mc-emoji">{{ emoji(r.c.sport) }}</span>\n            <h4>{{ r.c.name }}</h4>\n          </div>\n          <div class="mc-body">\n            <div class="mc-why">WHY THIS MATCH?</div>\n            <p>{{ r.m.reasons }}</p>\n            <button ion-button small round class="btn-small" (click)="join(r.c, $event)">{{ r.c.isPrivate ? \'Request access\' : \'Join\' }}</button>\n          </div>\n        </div>\n      </div>\n    </ng-container>\n\n    <div class="sec-head"><h3>Discover communities</h3></div>\n    <ion-searchbar [(ngModel)]="query" placeholder="Search communities…" debounce="200" class="inline-search"></ion-searchbar>\n    <div class="chip-row scroll">\n      <button class="pa-chip" [class.active]="!sport" (click)="sport = \'\'">All sports</button>\n      <button class="pa-chip" *ngFor="let s of sports" [class.active]="sport === s.key" (click)="sport = s.key"><span class="em">{{ s.emoji }}</span>{{ s.key }}</button>\n    </div>\n    <div class="chip-row scroll">\n      <button class="pa-chip" [class.active]="!area" (click)="area = \'\'">All Bahrain</button>\n      <button class="pa-chip" *ngFor="let a of areas" [class.active]="area === a.name" (click)="area = a.name">{{ a.name }}</button>\n    </div>\n    <div class="count">{{ filtered.length }} communities</div>\n    <div class="list-card" *ngFor="let c of filtered" (click)="openCommunity(c)" tappable>\n      <div class="lc-emoji">{{ emoji(c.sport) }}</div>\n      <div class="lc-main">\n        <div class="lc-title">{{ c.name }} <ion-icon name="lock" *ngIf="c.isPrivate" class="lock"></ion-icon></div>\n        <div class="lc-sub">{{ c.area }} · {{ (c.memberIds || []).length }} {{ (c.memberIds || []).length === 1 ? \'member\' : \'members\' }}</div>\n      </div>\n      <button ion-button small round [outline]="isMember(c) || isPending(c)" class="btn-small" (click)="join(c, $event)">\n        {{ isMember(c) ? \'Joined\' : isPending(c) ? \'Requested\' : (c.isPrivate ? \'Request access\' : \'Join\') }}</button>\n    </div>\n    <empty-state *ngIf="!filtered.length" icon="people" title="No communities" text="Start one with the + button."></empty-state>\n  </div>\n  <div class="nav-clearance"></div>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/community/community.html"*/ }),
+        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-community',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/community/community.html"*/'<ion-header no-border class="tab-header">\n  <ion-toolbar transparent>\n    <ion-title class="big-title">Community</ion-title>\n    <ion-buttons end>\n      <button ion-button icon-only class="round-fab" (click)="newCommunity()"><ion-icon name="add"></ion-icon></button>\n    </ion-buttons>\n  </ion-toolbar>\n  <ion-toolbar transparent class="seg-bar">\n    <ion-segment [(ngModel)]="segment" class="pa-segment">\n      <ion-segment-button value="feed">Feed</ion-segment-button>\n      <ion-segment-button value="communities">Communities</ion-segment-button>\n    </ion-segment>\n  </ion-toolbar>\n</ion-header>\n\n<ion-content class="tab-page">\n  <!-- FEED -->\n  <div *ngIf="segment === \'feed\'">\n    <div class="composer" (click)="newPost()" tappable>\n      <pa-avatar [name]="me?.name" [photo]="me?.photoURL" [size]="38"></pa-avatar>\n      <span>Share a game moment…</span>\n      <ion-icon name="image"></ion-icon>\n    </div>\n    <div class="chip-row">\n      <button class="pa-chip" [class.active]="feedMode === \'following\'" (click)="feedMode = \'following\'">Following</button>\n      <button class="pa-chip" [class.active]="feedMode === \'everyone\'" (click)="feedMode = \'everyone\'">Everyone</button>\n    </div>\n    <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n    <post-card *ngFor="let p of feed" [post]="p" (openGame)="openGame($event)" (openAuthor)="openAuthor($event)"\n      (openCommunity)="openCommunityOfPost($event)"></post-card>\n    <empty-state *ngIf="!loading && !feed.length" icon="chatbubbles" title="Nothing here yet"\n      text="Follow players, join communities or switch to Everyone."></empty-state>\n  </div>\n\n  <!-- COMMUNITIES -->\n  <div *ngIf="segment === \'communities\'">\n    <ng-container *ngIf="recommended.length">\n      <div class="sec-head"><h3>Recommended Communities</h3></div>\n      <p class="sub-note"><ion-icon name="sparkles"></ion-icon> Simulated AI matches based on your sports, level, area &amp; availability</p>\n      <div class="hscroll">\n        <div class="match-card" *ngFor="let r of recommended" (click)="openCommunity(r.c)" tappable>\n          <div class="mc-cover" [ngClass]="\'sc-\' + r.c.sport.toLowerCase()">\n            <span class="mc-badge">{{ r.m.score }}% match</span>\n            <span class="mc-emoji">{{ emoji(r.c.sport) }}</span>\n            <h4>{{ r.c.name }}</h4>\n          </div>\n          <div class="mc-body">\n            <div class="mc-why">WHY THIS MATCH?</div>\n            <p>{{ r.m.reasons }}</p>\n            <button ion-button small round class="btn-small" (click)="join(r.c, $event)">{{ r.c.isPrivate ? \'Request access\' : \'Join\' }}</button>\n          </div>\n        </div>\n      </div>\n    </ng-container>\n\n    <div class="sec-head"><h3>Discover communities</h3></div>\n    <ion-searchbar [(ngModel)]="query" placeholder="Search communities…" debounce="200" class="inline-search"></ion-searchbar>\n    <div class="chip-row scroll">\n      <button class="pa-chip" [class.active]="!sport" (click)="sport = \'\'">All sports</button>\n      <button class="pa-chip" *ngFor="let s of sports" [class.active]="sport === s.key" (click)="sport = s.key"><span class="em">{{ s.emoji }}</span>{{ s.key }}</button>\n    </div>\n    <div class="chip-row scroll">\n      <button class="pa-chip" [class.active]="!area" (click)="area = \'\'">All Bahrain</button>\n      <button class="pa-chip" *ngFor="let a of areas" [class.active]="area === a.name" (click)="area = a.name">{{ a.name }}</button>\n    </div>\n    <div class="count">{{ filtered.length }} communities</div>\n    <div class="list-card" *ngFor="let c of filtered" (click)="openCommunity(c)" tappable>\n      <div class="lc-emoji">{{ emoji(c.sport) }}</div>\n      <div class="lc-main">\n        <div class="lc-title">{{ c.name }} <ion-icon name="lock" *ngIf="c.isPrivate" class="lock"></ion-icon></div>\n        <div class="lc-sub">{{ c.area }} · {{ (c.memberIds || []).length }} {{ (c.memberIds || []).length === 1 ? \'member\' : \'members\' }}</div>\n      </div>\n      <button ion-button small round [outline]="isMember(c) || isPending(c)" class="btn-small" *ngIf="c.ownerId !== me?.uid" (click)="join(c, $event)">\n        {{ isMember(c) ? \'Joined\' : isPending(c) ? \'Requested\' : (c.isPrivate ? \'Request access\' : \'Join\') }}</button>\n    </div>\n    <empty-state *ngIf="!filtered.length" icon="people" title="No communities" text="Start one with the + button."></empty-state>\n  </div>\n  <div class="nav-clearance"></div>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/community/community.html"*/ }),
         __metadata("design:paramtypes", [__WEBPACK_IMPORTED_MODULE_1_ionic_angular__["j" /* NavController */], __WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */], __WEBPACK_IMPORTED_MODULE_3__providers_data__["a" /* DataProvider */],
             __WEBPACK_IMPORTED_MODULE_4__providers_ui__["a" /* UiProvider */]])
     ], CommunityPage);
@@ -2845,22 +3700,23 @@ var CommunityPage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 356:
+/***/ 359:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return ProfilePage; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__providers_utils__ = __webpack_require__(16);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__my_games_my_games__ = __webpack_require__(115);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__edit_profile_edit_profile__ = __webpack_require__(357);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__settings_settings__ = __webpack_require__(358);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_9__game_details_game_details__ = __webpack_require__(25);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_10__community_details_community_details__ = __webpack_require__(29);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__my_games_my_games__ = __webpack_require__(118);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__edit_profile_edit_profile__ = __webpack_require__(360);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__settings_settings__ = __webpack_require__(361);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_9__follow_list_follow_list__ = __webpack_require__(117);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_10__game_details_game_details__ = __webpack_require__(23);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_11__community_details_community_details__ = __webpack_require__(29);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -2916,12 +3772,14 @@ var __generator = (this && this.__generator) || function (thisArg, body) {
 
 
 
+
 var ProfilePage = /** @class */ (function () {
-    function ProfilePage(nav, auth, data, ui) {
+    function ProfilePage(nav, auth, data, ui, actionSheetCtrl) {
         this.nav = nav;
         this.auth = auth;
         this.data = data;
         this.ui = ui;
+        this.actionSheetCtrl = actionSheetCtrl;
         this.segment = 'posts';
         this.posts = [];
         this.games = [];
@@ -2931,15 +3789,14 @@ var ProfilePage = /** @class */ (function () {
         var _this = this;
         this.subs.push(this.auth.profile$.subscribe(function (p) { return _this.me = p; }));
         var uid = this.auth.uid;
-        this.subs.push(this.data.watchUserPosts(uid).subscribe(function (p) { return _this.posts = p.sort(function (a, b) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(b.createdAt).getTime() - Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(a.createdAt).getTime(); }); }, function () { }));
+        this.subs.push(this.data.watchUserPosts(uid).subscribe(function (p) { return _this.posts = p.sort(function (a, b) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["o" /* toDate */])(b.createdAt).getTime() - Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["o" /* toDate */])(a.createdAt).getTime(); }); }, function () { }));
         this.subs.push(this.data.watchMyGames(uid).subscribe(function (g) { return _this.games = g; }, function () { }));
     };
     ProfilePage.prototype.ngOnDestroy = function () { this.subs.forEach(function (s) { return s.unsubscribe(); }); };
     Object.defineProperty(ProfilePage.prototype, "past", {
         get: function () {
-            var now = Date.now();
-            return this.games.filter(function (g) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(g.startAt).getTime() < now; })
-                .sort(function (a, b) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(b.startAt).getTime() - Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(a.startAt).getTime(); });
+            return this.games.filter(function (g) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["e" /* gameEnded */])(g); })
+                .sort(function (a, b) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["o" /* toDate */])(b.startAt).getTime() - Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["o" /* toDate */])(a.startAt).getTime(); });
         },
         enumerable: true,
         configurable: true
@@ -2947,13 +3804,61 @@ var ProfilePage = /** @class */ (function () {
     ProfilePage.prototype.openMyGames = function () { this.nav.push(__WEBPACK_IMPORTED_MODULE_6__my_games_my_games__["a" /* MyGamesPage */]); };
     ProfilePage.prototype.edit = function () { this.nav.push(__WEBPACK_IMPORTED_MODULE_7__edit_profile_edit_profile__["a" /* EditProfilePage */]); };
     ProfilePage.prototype.settings = function () { this.nav.push(__WEBPACK_IMPORTED_MODULE_8__settings_settings__["a" /* SettingsPage */]); };
-    ProfilePage.prototype.openGame = function (g) { this.nav.push(__WEBPACK_IMPORTED_MODULE_9__game_details_game_details__["a" /* GameDetailsPage */], { id: typeof g === 'string' ? g : g.id }); };
+    ProfilePage.prototype.openGame = function (g) { this.nav.push(__WEBPACK_IMPORTED_MODULE_10__game_details_game_details__["a" /* GameDetailsPage */], { id: typeof g === 'string' ? g : g.id }); };
     ProfilePage.prototype.openCommunity = function (p) { if (p.communityId) {
-        this.nav.push(__WEBPACK_IMPORTED_MODULE_10__community_details_community_details__["a" /* CommunityDetailsPage */], { id: p.communityId });
+        this.nav.push(__WEBPACK_IMPORTED_MODULE_11__community_details_community_details__["a" /* CommunityDetailsPage */], { id: p.communityId });
     } };
+    ProfilePage.prototype.openFollows = function (mode) { this.nav.push(__WEBPACK_IMPORTED_MODULE_9__follow_list_follow_list__["a" /* FollowListPage */], { uid: this.auth.uid, mode: mode }); };
+    /** Avatar tap: pick a photo straight away, or offer change / remove when there is one. */
+    ProfilePage.prototype.photoMenu = function (file) {
+        var _this = this;
+        if (!this.me || !this.me.photoURL) {
+            file.click();
+            return;
+        }
+        this.actionSheetCtrl.create({
+            title: 'Profile photo',
+            buttons: [
+                { text: 'Change photo', icon: 'camera', handler: function () { file.click(); } },
+                { text: 'Remove photo', icon: 'trash', role: 'destructive', handler: function () { _this.removePhoto(); } },
+                { text: 'Cancel', role: 'cancel', icon: 'close' }
+            ]
+        }).present();
+    };
+    ProfilePage.prototype.removePhoto = function () {
+        return __awaiter(this, void 0, void 0, function () {
+            var e_1;
+            return __generator(this, function (_a) {
+                switch (_a.label) {
+                    case 0: return [4 /*yield*/, this.ui.confirm('Remove photo', 'Go back to the default avatar?', 'Remove', true)];
+                    case 1:
+                        if (!(_a.sent())) {
+                            return [2 /*return*/];
+                        }
+                        this.ui.showLoading('Removing photo…');
+                        _a.label = 2;
+                    case 2:
+                        _a.trys.push([2, 4, 5, 6]);
+                        return [4 /*yield*/, this.data.removeProfilePhoto()];
+                    case 3:
+                        _a.sent();
+                        this.ui.toast('Profile photo removed', 'success');
+                        return [3 /*break*/, 6];
+                    case 4:
+                        e_1 = _a.sent();
+                        this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e_1), 'error');
+                        return [3 /*break*/, 6];
+                    case 5:
+                        this.ui.hideLoading();
+                        return [7 /*endfinally*/];
+                    case 6: return [2 /*return*/];
+                }
+            });
+        });
+    };
     ProfilePage.prototype.changePhoto = function (ev) {
         return __awaiter(this, void 0, void 0, function () {
-            var file, url, e_1;
+            var file, url, e_2;
             return __generator(this, function (_a) {
                 switch (_a.label) {
                     case 0:
@@ -2975,8 +3880,8 @@ var ProfilePage = /** @class */ (function () {
                         this.ui.toast('Profile photo updated', 'success');
                         return [3 /*break*/, 6];
                     case 4:
-                        e_1 = _a.sent();
-                        this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e_1), 'error');
+                        e_2 = _a.sent();
+                        this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e_2), 'error');
                         return [3 /*break*/, 6];
                     case 5:
                         this.ui.hideLoading();
@@ -2987,9 +3892,9 @@ var ProfilePage = /** @class */ (function () {
         });
     };
     ProfilePage = __decorate([
-        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-profile',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/profile/profile.html"*/'<ion-header no-border class="tab-header">\n  <ion-toolbar transparent>\n    <ion-title class="big-title">Profile</ion-title>\n    <ion-buttons end>\n      <button ion-button icon-only class="round-fab light" (click)="settings()"><ion-icon name="settings"></ion-icon></button>\n    </ion-buttons>\n  </ion-toolbar>\n</ion-header>\n\n<ion-content class="tab-page">\n  <input #file type="file" accept="image/*" hidden (change)="changePhoto($event)">\n  <profile-card [user]="me" [gamesCount]="games.length" [editable]="true" (avatarTap)="file.click()">\n    <button ion-button small round class="btn-small" (click)="openMyGames()"><ion-icon name="calendar" start></ion-icon> My Games</button>\n  </profile-card>\n  <button ion-button block round outline class="btn-outline mt" (click)="edit()"><ion-icon name="create" start></ion-icon> Edit profile</button>\n\n  <ion-segment [(ngModel)]="segment" class="pa-segment mt">\n    <ion-segment-button value="posts">Posts ({{ posts.length }})</ion-segment-button>\n    <ion-segment-button value="history">Game history</ion-segment-button>\n  </ion-segment>\n\n  <div *ngIf="segment === \'posts\'">\n    <post-card *ngFor="let p of posts" [post]="p" (openGame)="openGame($event)" (openCommunity)="openCommunity($event)"></post-card>\n    <empty-state *ngIf="!posts.length" icon="images" title="No posts yet" text="Share a moment from the + button."></empty-state>\n  </div>\n  <div *ngIf="segment === \'history\'">\n    <game-card *ngFor="let g of past" [game]="g" status="Played" (open)="openGame($event)"></game-card>\n    <empty-state *ngIf="!past.length" icon="time" title="No past games" text="Games you played will be listed here."></empty-state>\n  </div>\n  <div class="nav-clearance"></div>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/profile/profile.html"*/ }),
+        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-profile',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/profile/profile.html"*/'<ion-header no-border class="tab-header">\n  <ion-toolbar transparent>\n    <ion-title class="big-title">Profile</ion-title>\n    <ion-buttons end>\n      <button ion-button icon-only class="round-fab light" (click)="settings()"><ion-icon name="settings"></ion-icon></button>\n    </ion-buttons>\n  </ion-toolbar>\n</ion-header>\n\n<ion-content class="tab-page">\n  <input #file type="file" accept="image/*" hidden (change)="changePhoto($event)">\n  <profile-card [user]="me" [gamesCount]="games.length" [editable]="true" (avatarTap)="photoMenu(file)"\n    (followersTap)="openFollows(\'followers\')" (followingTap)="openFollows(\'following\')">\n    <button ion-button small round class="btn-small" (click)="openMyGames()"><ion-icon name="calendar" start></ion-icon> My Games</button>\n  </profile-card>\n  <button ion-button block round outline class="btn-outline mt" (click)="edit()"><ion-icon name="create" start></ion-icon> Edit profile</button>\n\n  <ion-segment [(ngModel)]="segment" class="pa-segment mt">\n    <ion-segment-button value="posts">Posts ({{ posts.length }})</ion-segment-button>\n    <ion-segment-button value="history">Game history</ion-segment-button>\n  </ion-segment>\n\n  <div *ngIf="segment === \'posts\'">\n    <post-card *ngFor="let p of posts" [post]="p" (openGame)="openGame($event)" (openCommunity)="openCommunity($event)"></post-card>\n    <empty-state *ngIf="!posts.length" icon="images" title="No posts yet" text="Share a moment from the + button."></empty-state>\n  </div>\n  <div *ngIf="segment === \'history\'">\n    <game-card *ngFor="let g of past" [game]="g" (open)="openGame($event)"></game-card>\n    <empty-state *ngIf="!past.length" icon="time" title="No past games" text="Games you played will be listed here."></empty-state>\n  </div>\n  <div class="nav-clearance"></div>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/profile/profile.html"*/ }),
         __metadata("design:paramtypes", [__WEBPACK_IMPORTED_MODULE_1_ionic_angular__["j" /* NavController */], __WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */], __WEBPACK_IMPORTED_MODULE_3__providers_data__["a" /* DataProvider */],
-            __WEBPACK_IMPORTED_MODULE_4__providers_ui__["a" /* UiProvider */]])
+            __WEBPACK_IMPORTED_MODULE_4__providers_ui__["a" /* UiProvider */], __WEBPACK_IMPORTED_MODULE_1_ionic_angular__["a" /* ActionSheetController */]])
     ], ProfilePage);
     return ProfilePage;
 }());
@@ -2998,18 +3903,19 @@ var ProfilePage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 357:
+/***/ 360:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return EditProfilePage; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__models_models__ = __webpack_require__(34);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__providers_utils__ = __webpack_require__(16);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__providers_handles__ = __webpack_require__(116);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -3054,6 +3960,7 @@ var __generator = (this && this.__generator) || function (thisArg, body) {
         if (op[0] & 5) throw op[1]; return { value: op[0] ? op[1] : void 0, done: true };
     }
 };
+
 
 
 
@@ -3078,6 +3985,8 @@ var EditProfilePage = /** @class */ (function () {
         this.selected = [];
         this.busy = false;
         this.submitted = false;
+        this.handleState = '';
+        this.checkNo = 0;
         var p = this.auth.profile;
         if (p) {
             this.name = p.name;
@@ -3088,6 +3997,36 @@ var EditProfilePage = /** @class */ (function () {
             this.selected = (p.sports || []).slice();
         }
     }
+    EditProfilePage.prototype.ngOnDestroy = function () { clearTimeout(this.timer); this.checkNo++; };
+    Object.defineProperty(EditProfilePage.prototype, "cleanedHandle", {
+        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["b" /* cleanHandle */])(this.handle); },
+        enumerable: true,
+        configurable: true
+    });
+    /** Live availability check while the player types. */
+    EditProfilePage.prototype.checkHandle = function () {
+        var _this = this;
+        clearTimeout(this.timer);
+        var handle = this.cleanedHandle;
+        var no = ++this.checkNo;
+        var current = this.auth.profile ? this.auth.profile.handle : '';
+        if (handle === current) {
+            this.handleState = '';
+            return;
+        }
+        if (handle.length < 3) {
+            this.handleState = 'invalid';
+            return;
+        }
+        this.handleState = 'checking';
+        this.timer = setTimeout(function () { return _this.data.isHandleTaken(handle)
+            .then(function (taken) { if (no === _this.checkNo) {
+            _this.handleState = taken ? 'taken' : 'free';
+        } })
+            .catch(function () { if (no === _this.checkNo) {
+            _this.handleState = '';
+        } }); }, 400);
+    };
     EditProfilePage.prototype.toggle = function (s) {
         var i = this.selected.indexOf(s);
         if (i > -1) {
@@ -3099,7 +4038,7 @@ var EditProfilePage = /** @class */ (function () {
     };
     EditProfilePage.prototype.save = function () {
         return __awaiter(this, void 0, void 0, function () {
-            var e_1;
+            var handle, e_1;
             return __generator(this, function (_a) {
                 switch (_a.label) {
                     case 0:
@@ -3111,12 +4050,18 @@ var EditProfilePage = /** @class */ (function () {
                             this.ui.toast('Pick at least one sport.', 'error');
                             return [2 /*return*/];
                         }
+                        handle = this.cleanedHandle;
+                        if (handle.length < 3) {
+                            this.handleState = 'invalid';
+                            this.ui.toast('Username needs at least 3 English letters or numbers.', 'error');
+                            return [2 /*return*/];
+                        }
                         this.busy = true;
                         _a.label = 1;
                     case 1:
                         _a.trys.push([1, 3, 4, 5]);
                         return [4 /*yield*/, this.data.updateProfile({
-                                name: this.name.trim(), handle: Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["i" /* slugHandle */])(this.handle), bio: this.bio.trim(),
+                                name: this.name.trim(), handle: handle, bio: this.bio.trim(),
                                 area: this.area, level: this.level, sports: this.selected
                             })];
                     case 2:
@@ -3126,6 +4071,9 @@ var EditProfilePage = /** @class */ (function () {
                         return [3 /*break*/, 5];
                     case 3:
                         e_1 = _a.sent();
+                        if (e_1.message === __WEBPACK_IMPORTED_MODULE_7__providers_handles__["a" /* HANDLE_TAKEN */]) {
+                            this.handleState = 'taken';
+                        }
                         this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e_1), 'error');
                         return [3 /*break*/, 5];
                     case 4:
@@ -3137,7 +4085,7 @@ var EditProfilePage = /** @class */ (function () {
         });
     };
     EditProfilePage = __decorate([
-        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-edit-profile',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/edit-profile/edit-profile.html"*/'<ion-header no-border class="tab-header">\n  <ion-navbar transparent>\n    <ion-title>Edit profile</ion-title>\n    <ion-buttons end><button ion-button clear (click)="save()" [disabled]="busy">Save</button></ion-buttons>\n  </ion-navbar>\n</ion-header>\n\n<ion-content class="form-page" padding-horizontal>\n  <label class="pa-label">NAME</label>\n  <div class="pa-field" [class.invalid]="submitted && name.trim().length < 2">\n    <ion-input type="text" [(ngModel)]="name" maxlength="40"></ion-input>\n  </div>\n\n  <label class="pa-label">USERNAME</label>\n  <div class="pa-field"><span class="at">@</span><ion-input type="text" [(ngModel)]="handle" maxlength="24" autocapitalize="off"></ion-input></div>\n\n  <label class="pa-label">BIO</label>\n  <div class="pa-field area"><ion-textarea [(ngModel)]="bio" rows="3" maxlength="160" placeholder="Tell players about yourself"></ion-textarea></div>\n\n  <label class="pa-label">AREA</label>\n  <div class="chip-row scroll">\n    <button class="pa-chip" *ngFor="let a of areas" [class.active]="area === a.name" (click)="area = a.name">{{ a.name }}</button>\n  </div>\n\n  <label class="pa-label">SKILL LEVEL</label>\n  <div class="chip-row">\n    <button class="pa-chip" *ngFor="let l of levels" [class.active]="level === l" (click)="level = l">{{ l }}</button>\n  </div>\n\n  <label class="pa-label">FAVORITE SPORTS</label>\n  <div class="chip-row wrap">\n    <button class="pa-chip" *ngFor="let s of sports" [class.active]="selected.indexOf(s.key) > -1" (click)="toggle(s.key)"><span class="em">{{ s.emoji }}</span>{{ s.key }}</button>\n  </div>\n\n  <button ion-button block round class="btn-primary mt" (click)="save()" [disabled]="busy">\n    <ion-spinner name="crescent" *ngIf="busy"></ion-spinner><span *ngIf="!busy">Save changes</span>\n  </button>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/edit-profile/edit-profile.html"*/ }),
+        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-edit-profile',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/edit-profile/edit-profile.html"*/'<ion-header no-border class="tab-header">\n  <ion-navbar transparent>\n    <ion-title>Edit profile</ion-title>\n    <ion-buttons end><button ion-button clear (click)="save()" [disabled]="busy">Save</button></ion-buttons>\n  </ion-navbar>\n</ion-header>\n\n<ion-content class="form-page" padding-horizontal>\n  <label class="pa-label">NAME</label>\n  <div class="pa-field" [class.invalid]="submitted && name.trim().length < 2">\n    <ion-input type="text" [(ngModel)]="name" maxlength="40"></ion-input>\n  </div>\n\n  <label class="pa-label">USERNAME</label>\n  <div class="pa-field" [class.invalid]="handleState === \'taken\' || handleState === \'invalid\'"><span class="at">@</span><ion-input type="text" [(ngModel)]="handle" (ngModelChange)="checkHandle()" maxlength="24" autocapitalize="off"></ion-input></div>\n  <div class="pa-hint" *ngIf="handleState === \'checking\'">Checking availability…</div>\n  <div class="pa-hint ok" *ngIf="handleState === \'free\'">@{{ cleanedHandle }} is available</div>\n  <div class="pa-error" *ngIf="handleState === \'taken\'">@{{ cleanedHandle }} is already taken.</div>\n  <div class="pa-error" *ngIf="handleState === \'invalid\'">Use at least 3 English letters or numbers.</div>\n\n  <label class="pa-label">BIO</label>\n  <div class="pa-field area"><ion-textarea [(ngModel)]="bio" rows="3" maxlength="160" placeholder="Tell players about yourself"></ion-textarea></div>\n\n  <label class="pa-label">AREA</label>\n  <div class="chip-row scroll">\n    <button class="pa-chip" *ngFor="let a of areas" [class.active]="area === a.name" (click)="area = a.name">{{ a.name }}</button>\n  </div>\n\n  <label class="pa-label">SKILL LEVEL</label>\n  <div class="chip-row">\n    <button class="pa-chip" *ngFor="let l of levels" [class.active]="level === l" (click)="level = l">{{ l }}</button>\n  </div>\n\n  <label class="pa-label">FAVORITE SPORTS</label>\n  <div class="chip-row wrap">\n    <button class="pa-chip" *ngFor="let s of sports" [class.active]="selected.indexOf(s.key) > -1" (click)="toggle(s.key)"><span class="em">{{ s.emoji }}</span>{{ s.key }}</button>\n  </div>\n\n  <button ion-button block round class="btn-primary mt" (click)="save()" [disabled]="busy">\n    <ion-spinner name="crescent" *ngIf="busy"></ion-spinner><span *ngIf="!busy">Save changes</span>\n  </button>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/edit-profile/edit-profile.html"*/ }),
         __metadata("design:paramtypes", [__WEBPACK_IMPORTED_MODULE_1_ionic_angular__["j" /* NavController */], __WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */], __WEBPACK_IMPORTED_MODULE_3__providers_data__["a" /* DataProvider */], __WEBPACK_IMPORTED_MODULE_4__providers_ui__["a" /* UiProvider */]])
     ], EditProfilePage);
     return EditProfilePage;
@@ -3147,16 +4095,16 @@ var EditProfilePage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 358:
+/***/ 361:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return SettingsPage; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -3306,16 +4254,16 @@ var SettingsPage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 359:
+/***/ 362:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return CommentsPage; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__providers_utils__ = __webpack_require__(16);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
@@ -3384,11 +4332,38 @@ var CommentsPage = /** @class */ (function () {
     CommentsPage.prototype.ngOnDestroy = function () { if (this.sub) {
         this.sub.unsubscribe();
     } };
-    CommentsPage.prototype.ago = function (c) { return c.createdAt ? Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["l" /* timeAgo */])(c.createdAt) : 'now'; };
+    CommentsPage.prototype.ago = function (c) { return c.createdAt ? Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["n" /* timeAgo */])(c.createdAt) : 'now'; };
     CommentsPage.prototype.close = function () { this.view.dismiss(); };
+    CommentsPage.prototype.isMine = function (c) { return c.authorId === this.auth.uid; };
+    CommentsPage.prototype.remove = function (c) {
+        return __awaiter(this, void 0, void 0, function () {
+            var e_1;
+            return __generator(this, function (_a) {
+                switch (_a.label) {
+                    case 0: return [4 /*yield*/, this.ui.confirm('Delete comment', 'This comment will be removed permanently.', 'Delete', true)];
+                    case 1:
+                        if (!(_a.sent())) {
+                            return [2 /*return*/];
+                        }
+                        _a.label = 2;
+                    case 2:
+                        _a.trys.push([2, 4, , 5]);
+                        return [4 /*yield*/, this.data.deleteComment(this.post.id, c.id)];
+                    case 3:
+                        _a.sent();
+                        return [3 /*break*/, 5];
+                    case 4:
+                        e_1 = _a.sent();
+                        this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e_1), 'error');
+                        return [3 /*break*/, 5];
+                    case 5: return [2 /*return*/];
+                }
+            });
+        });
+    };
     CommentsPage.prototype.send = function () {
         return __awaiter(this, void 0, void 0, function () {
-            var t, e_1;
+            var t, e_2;
             return __generator(this, function (_a) {
                 switch (_a.label) {
                     case 0:
@@ -3406,8 +4381,8 @@ var CommentsPage = /** @class */ (function () {
                         this.text = '';
                         return [3 /*break*/, 5];
                     case 3:
-                        e_1 = _a.sent();
-                        this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e_1), 'error');
+                        e_2 = _a.sent();
+                        this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e_2), 'error');
                         return [3 /*break*/, 5];
                     case 4:
                         this.busy = false;
@@ -3418,7 +4393,7 @@ var CommentsPage = /** @class */ (function () {
         });
     };
     CommentsPage = __decorate([
-        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-comments',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/comments/comments.html"*/'<ion-header no-border>\n  <ion-toolbar transparent>\n    <ion-title>Comments</ion-title>\n    <ion-buttons end><button ion-button clear (click)="close()">Close</button></ion-buttons>\n  </ion-toolbar>\n</ion-header>\n\n<ion-content class="tab-page">\n  <div class="cm-post"><b>{{ post.authorName }}</b> {{ post.text }}</div>\n  <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n  <div class="cm-row" *ngFor="let c of comments">\n    <pa-avatar [name]="c.authorName" [photo]="c.authorPhoto" [size]="34"></pa-avatar>\n    <div class="cm-bubble"><b>{{ c.authorName }}</b> <small>{{ ago(c) }}</small><p>{{ c.text }}</p></div>\n  </div>\n  <empty-state *ngIf="!loading && !comments.length" icon="chatbubbles" title="No comments yet" text="Start the conversation."></empty-state>\n</ion-content>\n\n<ion-footer>\n  <form class="cm-input" (ngSubmit)="send()">\n    <ion-input name="text" [(ngModel)]="text" placeholder="Add a comment…" maxlength="300"></ion-input>\n    <button ion-button round small type="submit" class="btn-small" [disabled]="!text.trim() || busy"><ion-icon name="send"></ion-icon></button>\n  </form>\n</ion-footer>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/comments/comments.html"*/ }),
+        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-comments',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/comments/comments.html"*/'<ion-header no-border>\n  <ion-toolbar transparent>\n    <ion-title>Comments</ion-title>\n    <ion-buttons end><button ion-button clear (click)="close()">Close</button></ion-buttons>\n  </ion-toolbar>\n</ion-header>\n\n<ion-content class="tab-page">\n  <div class="cm-post"><b>{{ post.authorName }}</b> {{ post.text }}</div>\n  <div *ngIf="loading" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n  <div class="cm-row" *ngFor="let c of comments">\n    <pa-avatar [name]="c.authorName" [photo]="c.authorPhoto" [size]="34"></pa-avatar>\n    <div class="cm-bubble"><b>{{ c.authorName }}</b> <small>{{ ago(c) }}</small><p>{{ c.text }}</p></div>\n    <button ion-button clear icon-only small color="medium" *ngIf="isMine(c)" (click)="remove(c)" aria-label="Delete comment">\n      <ion-icon name="trash"></ion-icon></button>\n  </div>\n  <empty-state *ngIf="!loading && !comments.length" icon="chatbubbles" title="No comments yet" text="Start the conversation."></empty-state>\n</ion-content>\n\n<ion-footer>\n  <form class="cm-input" (ngSubmit)="send()">\n    <ion-input name="text" [(ngModel)]="text" placeholder="Add a comment…" maxlength="300"></ion-input>\n    <button ion-button round small type="submit" class="btn-small" [disabled]="!text.trim() || busy"><ion-icon name="send"></ion-icon></button>\n  </form>\n</ion-footer>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/comments/comments.html"*/ }),
         __metadata("design:paramtypes", [__WEBPACK_IMPORTED_MODULE_1_ionic_angular__["o" /* ViewController */], __WEBPACK_IMPORTED_MODULE_1_ionic_angular__["k" /* NavParams */], __WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */],
             __WEBPACK_IMPORTED_MODULE_3__providers_data__["a" /* DataProvider */], __WEBPACK_IMPORTED_MODULE_4__providers_ui__["a" /* UiProvider */]])
     ], CommentsPage);
@@ -3429,13 +4404,13 @@ var CommentsPage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 360:
+/***/ 363:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 Object.defineProperty(__webpack_exports__, "__esModule", { value: true });
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_platform_browser_dynamic__ = __webpack_require__(361);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_1__app_module__ = __webpack_require__(382);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_platform_browser_dynamic__ = __webpack_require__(364);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_1__app_module__ = __webpack_require__(385);
 
 
 Object(__WEBPACK_IMPORTED_MODULE_0__angular_platform_browser_dynamic__["a" /* platformBrowserDynamic */])().bootstrapModule(__WEBPACK_IMPORTED_MODULE_1__app_module__["a" /* AppModule */]);
@@ -3443,168 +4418,7 @@ Object(__WEBPACK_IMPORTED_MODULE_0__angular_platform_browser_dynamic__["a" /* pl
 
 /***/ }),
 
-/***/ 37:
-/***/ (function(module, __webpack_exports__, __webpack_require__) {
-
-"use strict";
-/* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return PlayerProfilePage; });
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__providers_utils__ = __webpack_require__(16);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__game_details_game_details__ = __webpack_require__(25);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__community_details_community_details__ = __webpack_require__(29);
-var __assign = (this && this.__assign) || function () {
-    __assign = Object.assign || function(t) {
-        for (var s, i = 1, n = arguments.length; i < n; i++) {
-            s = arguments[i];
-            for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p))
-                t[p] = s[p];
-        }
-        return t;
-    };
-    return __assign.apply(this, arguments);
-};
-var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
-    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
-    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
-    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
-    return c > 3 && r && Object.defineProperty(target, key, r), r;
-};
-var __metadata = (this && this.__metadata) || function (k, v) {
-    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
-};
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : new P(function (resolve) { resolve(result.value); }).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
-var __generator = (this && this.__generator) || function (thisArg, body) {
-    var _ = { label: 0, sent: function() { if (t[0] & 1) throw t[1]; return t[1]; }, trys: [], ops: [] }, f, y, t, g;
-    return g = { next: verb(0), "throw": verb(1), "return": verb(2) }, typeof Symbol === "function" && (g[Symbol.iterator] = function() { return this; }), g;
-    function verb(n) { return function (v) { return step([n, v]); }; }
-    function step(op) {
-        if (f) throw new TypeError("Generator is already executing.");
-        while (_) try {
-            if (f = 1, y && (t = op[0] & 2 ? y["return"] : op[0] ? y["throw"] || ((t = y["return"]) && t.call(y), 0) : y.next) && !(t = t.call(y, op[1])).done) return t;
-            if (y = 0, t) op = [op[0] & 2, t.value];
-            switch (op[0]) {
-                case 0: case 1: t = op; break;
-                case 4: _.label++; return { value: op[1], done: false };
-                case 5: _.label++; y = op[1]; op = [0]; continue;
-                case 7: op = _.ops.pop(); _.trys.pop(); continue;
-                default:
-                    if (!(t = _.trys, t = t.length > 0 && t[t.length - 1]) && (op[0] === 6 || op[0] === 2)) { _ = 0; continue; }
-                    if (op[0] === 3 && (!t || (op[1] > t[0] && op[1] < t[3]))) { _.label = op[1]; break; }
-                    if (op[0] === 6 && _.label < t[1]) { _.label = t[1]; t = op; break; }
-                    if (t && _.label < t[2]) { _.label = t[2]; _.ops.push(op); break; }
-                    if (t[2]) _.ops.pop();
-                    _.trys.pop(); continue;
-            }
-            op = body.call(thisArg, _);
-        } catch (e) { op = [6, e]; y = 0; } finally { f = t = 0; }
-        if (op[0] & 5) throw op[1]; return { value: op[0] ? op[1] : void 0, done: true };
-    }
-};
-
-
-
-
-
-
-
-
-var PlayerProfilePage = /** @class */ (function () {
-    function PlayerProfilePage(nav, params, auth, data, ui) {
-        var _this = this;
-        this.nav = nav;
-        this.auth = auth;
-        this.data = data;
-        this.ui = ui;
-        this.notFound = false;
-        this.posts = [];
-        this.games = [];
-        this.busy = false;
-        this.subs = [];
-        var uid = params.get('uid');
-        this.subs.push(this.auth.profile$.subscribe(function (p) { return _this.me = p; }));
-        this.subs.push(this.data.watchUser(uid).subscribe(function (u) {
-            _this.user = u ? __assign({}, u, { uid: uid }) : null;
-            _this.notFound = !u;
-        }, function (e) { return _this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e), 'error'); }));
-        this.subs.push(this.data.watchUserPosts(uid).subscribe(function (p) { return _this.posts = p.sort(function (a, b) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(b.createdAt).getTime() - Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(a.createdAt).getTime(); }); }, function () { }));
-        this.subs.push(this.data.watchMyGames(uid).subscribe(function (g) { return _this.games = g; }, function () { }));
-    }
-    PlayerProfilePage.prototype.ngOnDestroy = function () { this.subs.forEach(function (s) { return s.unsubscribe(); }); };
-    Object.defineProperty(PlayerProfilePage.prototype, "following", {
-        get: function () { return !!this.me && !!this.user && (this.me.followingIds || []).indexOf(this.user.uid) > -1; },
-        enumerable: true,
-        configurable: true
-    });
-    Object.defineProperty(PlayerProfilePage.prototype, "upcoming", {
-        get: function () { return this.games.filter(function (g) { return Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["m" /* toDate */])(g.startAt).getTime() >= Date.now() - 2 * 3600 * 1000; }); },
-        enumerable: true,
-        configurable: true
-    });
-    PlayerProfilePage.prototype.toggleFollow = function () {
-        return __awaiter(this, void 0, void 0, function () {
-            var _a, e_1;
-            return __generator(this, function (_b) {
-                switch (_b.label) {
-                    case 0:
-                        if (this.busy) {
-                            return [2 /*return*/];
-                        }
-                        this.busy = true;
-                        _b.label = 1;
-                    case 1:
-                        _b.trys.push([1, 6, 7, 8]);
-                        if (!this.following) return [3 /*break*/, 3];
-                        return [4 /*yield*/, this.data.unfollow(this.user)];
-                    case 2:
-                        _a = _b.sent();
-                        return [3 /*break*/, 5];
-                    case 3: return [4 /*yield*/, this.data.follow(this.user)];
-                    case 4:
-                        _a = _b.sent();
-                        _b.label = 5;
-                    case 5:
-                        _a;
-                        return [3 /*break*/, 8];
-                    case 6:
-                        e_1 = _b.sent();
-                        this.ui.toast(__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */].message(e_1), 'error');
-                        return [3 /*break*/, 8];
-                    case 7:
-                        this.busy = false;
-                        return [7 /*endfinally*/];
-                    case 8: return [2 /*return*/];
-                }
-            });
-        });
-    };
-    PlayerProfilePage.prototype.openGame = function (g) { this.nav.push(__WEBPACK_IMPORTED_MODULE_6__game_details_game_details__["a" /* GameDetailsPage */], { id: typeof g === 'string' ? g : g.id }); };
-    PlayerProfilePage.prototype.openCommunity = function (p) { if (p.communityId) {
-        this.nav.push(__WEBPACK_IMPORTED_MODULE_7__community_details_community_details__["a" /* CommunityDetailsPage */], { id: p.communityId });
-    } };
-    PlayerProfilePage = __decorate([
-        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({ selector: 'page-player-profile',template:/*ion-inline-start:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/player-profile/player-profile.html"*/'<ion-header no-border class="tab-header">\n  <ion-navbar transparent><ion-title>Player</ion-title></ion-navbar>\n</ion-header>\n\n<ion-content class="tab-page">\n  <div *ngIf="!user && !notFound" class="center-pad"><ion-spinner name="crescent"></ion-spinner></div>\n  <empty-state *ngIf="notFound" icon="person" title="Player not found" text="This account may have been removed."></empty-state>\n\n  <ng-container *ngIf="user">\n    <profile-card [user]="user" [gamesCount]="games.length">\n      <button ion-button small round class="btn-small" [outline]="following" (click)="toggleFollow()" [disabled]="busy">\n        {{ following ? \'Following\' : \'Follow\' }}</button>\n    </profile-card>\n\n    <div class="sec-head"><h3>Upcoming games</h3></div>\n    <game-card *ngFor="let g of upcoming" [game]="g" (open)="openGame($event)"></game-card>\n    <empty-state *ngIf="!upcoming.length" icon="calendar" title="No upcoming games" text=""></empty-state>\n\n    <div class="sec-head"><h3>Posts ({{ posts.length }})</h3></div>\n    <post-card *ngFor="let p of posts" [post]="p" (openGame)="openGame($event)" (openCommunity)="openCommunity($event)"></post-card>\n    <empty-state *ngIf="!posts.length" icon="images" title="No posts yet" text=""></empty-state>\n  </ng-container>\n  <div class="nav-clearance"></div>\n</ion-content>\n'/*ion-inline-end:"/Volumes/Macintosh HD/Users/aliabdulaal/Documents/my-files/i3bdulaal/customers/coding/playat/src/pages/player-profile/player-profile.html"*/ }),
-        __metadata("design:paramtypes", [__WEBPACK_IMPORTED_MODULE_1_ionic_angular__["j" /* NavController */], __WEBPACK_IMPORTED_MODULE_1_ionic_angular__["k" /* NavParams */], __WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */],
-            __WEBPACK_IMPORTED_MODULE_3__providers_data__["a" /* DataProvider */], __WEBPACK_IMPORTED_MODULE_4__providers_ui__["a" /* UiProvider */]])
-    ], PlayerProfilePage);
-    return PlayerProfilePage;
-}());
-
-//# sourceMappingURL=player-profile.js.map
-
-/***/ }),
-
-/***/ 382:
+/***/ 385:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -3612,33 +4426,34 @@ var PlayerProfilePage = /** @class */ (function () {
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_platform_browser__ = __webpack_require__(42);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_2_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__ionic_native_splash_screen__ = __webpack_require__(208);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__ionic_native_status_bar__ = __webpack_require__(211);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__ionic_storage__ = __webpack_require__(431);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__app_component__ = __webpack_require__(433);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__ionic_native_splash_screen__ = __webpack_require__(211);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__ionic_native_status_bar__ = __webpack_require__(214);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__ionic_storage__ = __webpack_require__(434);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__app_component__ = __webpack_require__(436);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_8__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_9__providers_ui__ = __webpack_require__(11);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_10__components_components__ = __webpack_require__(452);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_11__pages_login_login__ = __webpack_require__(348);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_12__pages_register_register__ = __webpack_require__(349);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_13__pages_forgot_password_forgot_password__ = __webpack_require__(350);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_14__pages_tabs_tabs__ = __webpack_require__(351);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_15__pages_home_home__ = __webpack_require__(352);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_16__pages_discover_discover__ = __webpack_require__(354);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_17__pages_community_community__ = __webpack_require__(355);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_18__pages_profile_profile__ = __webpack_require__(356);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_19__pages_game_details_game_details__ = __webpack_require__(25);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_20__pages_my_games_my_games__ = __webpack_require__(115);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_21__pages_create_game_create_game__ = __webpack_require__(61);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_22__pages_create_post_create_post__ = __webpack_require__(62);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_23__pages_create_community_create_community__ = __webpack_require__(116);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_9__providers_ui__ = __webpack_require__(10);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_10__components_components__ = __webpack_require__(454);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_11__pages_login_login__ = __webpack_require__(351);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_12__pages_register_register__ = __webpack_require__(352);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_13__pages_forgot_password_forgot_password__ = __webpack_require__(353);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_14__pages_tabs_tabs__ = __webpack_require__(354);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_15__pages_home_home__ = __webpack_require__(355);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_16__pages_discover_discover__ = __webpack_require__(357);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_17__pages_community_community__ = __webpack_require__(358);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_18__pages_profile_profile__ = __webpack_require__(359);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_19__pages_game_details_game_details__ = __webpack_require__(23);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_20__pages_my_games_my_games__ = __webpack_require__(118);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_21__pages_create_game_create_game__ = __webpack_require__(62);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_22__pages_create_post_create_post__ = __webpack_require__(63);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_23__pages_create_community_create_community__ = __webpack_require__(119);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_24__pages_community_details_community_details__ = __webpack_require__(29);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_25__pages_player_profile_player_profile__ = __webpack_require__(37);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_26__pages_notifications_notifications__ = __webpack_require__(353);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_27__pages_comments_comments__ = __webpack_require__(359);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_28__pages_edit_profile_edit_profile__ = __webpack_require__(357);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_29__pages_settings_settings__ = __webpack_require__(358);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_25__pages_player_profile_player_profile__ = __webpack_require__(35);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_26__pages_notifications_notifications__ = __webpack_require__(356);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_27__pages_comments_comments__ = __webpack_require__(362);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_28__pages_edit_profile_edit_profile__ = __webpack_require__(360);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_29__pages_settings_settings__ = __webpack_require__(361);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_30__pages_follow_list_follow_list__ = __webpack_require__(117);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -3678,10 +4493,11 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 
 
 
+
 var PAGES = [
     __WEBPACK_IMPORTED_MODULE_11__pages_login_login__["a" /* LoginPage */], __WEBPACK_IMPORTED_MODULE_12__pages_register_register__["a" /* RegisterPage */], __WEBPACK_IMPORTED_MODULE_13__pages_forgot_password_forgot_password__["a" /* ForgotPasswordPage */], __WEBPACK_IMPORTED_MODULE_14__pages_tabs_tabs__["a" /* TabsPage */], __WEBPACK_IMPORTED_MODULE_15__pages_home_home__["a" /* HomePage */], __WEBPACK_IMPORTED_MODULE_16__pages_discover_discover__["a" /* DiscoverPage */], __WEBPACK_IMPORTED_MODULE_17__pages_community_community__["a" /* CommunityPage */], __WEBPACK_IMPORTED_MODULE_18__pages_profile_profile__["a" /* ProfilePage */],
     __WEBPACK_IMPORTED_MODULE_19__pages_game_details_game_details__["a" /* GameDetailsPage */], __WEBPACK_IMPORTED_MODULE_20__pages_my_games_my_games__["a" /* MyGamesPage */], __WEBPACK_IMPORTED_MODULE_21__pages_create_game_create_game__["a" /* CreateGamePage */], __WEBPACK_IMPORTED_MODULE_22__pages_create_post_create_post__["a" /* CreatePostPage */], __WEBPACK_IMPORTED_MODULE_23__pages_create_community_create_community__["a" /* CreateCommunityPage */], __WEBPACK_IMPORTED_MODULE_24__pages_community_details_community_details__["a" /* CommunityDetailsPage */],
-    __WEBPACK_IMPORTED_MODULE_25__pages_player_profile_player_profile__["a" /* PlayerProfilePage */], __WEBPACK_IMPORTED_MODULE_26__pages_notifications_notifications__["a" /* NotificationsPage */], __WEBPACK_IMPORTED_MODULE_27__pages_comments_comments__["a" /* CommentsPage */], __WEBPACK_IMPORTED_MODULE_28__pages_edit_profile_edit_profile__["a" /* EditProfilePage */], __WEBPACK_IMPORTED_MODULE_29__pages_settings_settings__["a" /* SettingsPage */]
+    __WEBPACK_IMPORTED_MODULE_25__pages_player_profile_player_profile__["a" /* PlayerProfilePage */], __WEBPACK_IMPORTED_MODULE_26__pages_notifications_notifications__["a" /* NotificationsPage */], __WEBPACK_IMPORTED_MODULE_27__pages_comments_comments__["a" /* CommentsPage */], __WEBPACK_IMPORTED_MODULE_28__pages_edit_profile_edit_profile__["a" /* EditProfilePage */], __WEBPACK_IMPORTED_MODULE_29__pages_settings_settings__["a" /* SettingsPage */], __WEBPACK_IMPORTED_MODULE_30__pages_follow_list_follow_list__["a" /* FollowListPage */]
 ];
 var AppModule = /** @class */ (function () {
     function AppModule() {
@@ -3726,18 +4542,18 @@ var AppModule = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 433:
+/***/ 436:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return MyApp; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__ionic_native_status_bar__ = __webpack_require__(211);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__ionic_native_splash_screen__ = __webpack_require__(208);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_auth__ = __webpack_require__(9);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__pages_login_login__ = __webpack_require__(348);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__pages_tabs_tabs__ = __webpack_require__(351);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__ionic_native_status_bar__ = __webpack_require__(214);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__ionic_native_splash_screen__ = __webpack_require__(211);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_auth__ = __webpack_require__(8);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__pages_login_login__ = __webpack_require__(351);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__pages_tabs_tabs__ = __webpack_require__(354);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
     if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -3804,299 +4620,274 @@ var MyApp = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 449:
-/***/ (function(module, __webpack_exports__, __webpack_require__) {
-
-"use strict";
-/* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return FIREBASE_CONFIG; });
-/**
- * Firebase web config.
- * Firebase Console > Project settings > General > Your apps > Web app > SDK setup and configuration
- * Replace the placeholder values below with your own project's values.
- * Also enable: Authentication > Sign-in method > Email/Password
- *              Firestore Database, and Storage.
- */
-var FIREBASE_CONFIG = {
-    apiKey: "AIzaSyBjV325YqVHNlZZ7vXD6Q_bjRXZMyIlYrw",
-    authDomain: "playat-pro.firebaseapp.com",
-    projectId: "playat-pro",
-    storageBucket: "playat-pro.firebasestorage.app",
-    messagingSenderId: "173103088744",
-    appId: "1:173103088744:web:a04dbb1c9019f21f1627dd",
-    measurementId: "G-J2C0GQ5WTZ"
-};
-//# sourceMappingURL=firebase.config.js.map
-
-/***/ }),
-
-/***/ 451:
+/***/ 453:
 /***/ (function(module, exports, __webpack_require__) {
 
 var map = {
-	"./af": 216,
-	"./af.js": 216,
-	"./ar": 217,
-	"./ar-dz": 218,
-	"./ar-dz.js": 218,
-	"./ar-kw": 219,
-	"./ar-kw.js": 219,
-	"./ar-ly": 220,
-	"./ar-ly.js": 220,
-	"./ar-ma": 221,
-	"./ar-ma.js": 221,
-	"./ar-sa": 222,
-	"./ar-sa.js": 222,
-	"./ar-tn": 223,
-	"./ar-tn.js": 223,
-	"./ar.js": 217,
-	"./az": 224,
-	"./az.js": 224,
-	"./be": 225,
-	"./be.js": 225,
-	"./bg": 226,
-	"./bg.js": 226,
-	"./bm": 227,
-	"./bm.js": 227,
-	"./bn": 228,
-	"./bn.js": 228,
-	"./bo": 229,
-	"./bo.js": 229,
-	"./br": 230,
-	"./br.js": 230,
-	"./bs": 231,
-	"./bs.js": 231,
-	"./ca": 232,
-	"./ca.js": 232,
-	"./cs": 233,
-	"./cs.js": 233,
-	"./cv": 234,
-	"./cv.js": 234,
-	"./cy": 235,
-	"./cy.js": 235,
-	"./da": 236,
-	"./da.js": 236,
-	"./de": 237,
-	"./de-at": 238,
-	"./de-at.js": 238,
-	"./de-ch": 239,
-	"./de-ch.js": 239,
-	"./de.js": 237,
-	"./dv": 240,
-	"./dv.js": 240,
-	"./el": 241,
-	"./el.js": 241,
-	"./en-au": 242,
-	"./en-au.js": 242,
-	"./en-ca": 243,
-	"./en-ca.js": 243,
-	"./en-gb": 244,
-	"./en-gb.js": 244,
-	"./en-ie": 245,
-	"./en-ie.js": 245,
-	"./en-il": 246,
-	"./en-il.js": 246,
-	"./en-in": 247,
-	"./en-in.js": 247,
-	"./en-nz": 248,
-	"./en-nz.js": 248,
-	"./en-sg": 249,
-	"./en-sg.js": 249,
-	"./eo": 250,
-	"./eo.js": 250,
-	"./es": 251,
-	"./es-do": 252,
-	"./es-do.js": 252,
-	"./es-us": 253,
-	"./es-us.js": 253,
-	"./es.js": 251,
-	"./et": 254,
-	"./et.js": 254,
-	"./eu": 255,
-	"./eu.js": 255,
-	"./fa": 256,
-	"./fa.js": 256,
-	"./fi": 257,
-	"./fi.js": 257,
-	"./fil": 258,
-	"./fil.js": 258,
-	"./fo": 259,
-	"./fo.js": 259,
-	"./fr": 260,
-	"./fr-ca": 261,
-	"./fr-ca.js": 261,
-	"./fr-ch": 262,
-	"./fr-ch.js": 262,
-	"./fr.js": 260,
-	"./fy": 263,
-	"./fy.js": 263,
-	"./ga": 264,
-	"./ga.js": 264,
-	"./gd": 265,
-	"./gd.js": 265,
-	"./gl": 266,
-	"./gl.js": 266,
-	"./gom-deva": 267,
-	"./gom-deva.js": 267,
-	"./gom-latn": 268,
-	"./gom-latn.js": 268,
-	"./gu": 269,
-	"./gu.js": 269,
-	"./he": 270,
-	"./he.js": 270,
-	"./hi": 271,
-	"./hi.js": 271,
-	"./hr": 272,
-	"./hr.js": 272,
-	"./hu": 273,
-	"./hu.js": 273,
-	"./hy-am": 274,
-	"./hy-am.js": 274,
-	"./id": 275,
-	"./id.js": 275,
-	"./is": 276,
-	"./is.js": 276,
-	"./it": 277,
-	"./it-ch": 278,
-	"./it-ch.js": 278,
-	"./it.js": 277,
-	"./ja": 279,
-	"./ja.js": 279,
-	"./jv": 280,
-	"./jv.js": 280,
-	"./ka": 281,
-	"./ka.js": 281,
-	"./kk": 282,
-	"./kk.js": 282,
-	"./km": 283,
-	"./km.js": 283,
-	"./kn": 284,
-	"./kn.js": 284,
-	"./ko": 285,
-	"./ko.js": 285,
-	"./ku": 286,
-	"./ku.js": 286,
-	"./ky": 287,
-	"./ky.js": 287,
-	"./lb": 288,
-	"./lb.js": 288,
-	"./lo": 289,
-	"./lo.js": 289,
-	"./lt": 290,
-	"./lt.js": 290,
-	"./lv": 291,
-	"./lv.js": 291,
-	"./me": 292,
-	"./me.js": 292,
-	"./mi": 293,
-	"./mi.js": 293,
-	"./mk": 294,
-	"./mk.js": 294,
-	"./ml": 295,
-	"./ml.js": 295,
-	"./mn": 296,
-	"./mn.js": 296,
-	"./mr": 297,
-	"./mr.js": 297,
-	"./ms": 298,
-	"./ms-my": 299,
-	"./ms-my.js": 299,
-	"./ms.js": 298,
-	"./mt": 300,
-	"./mt.js": 300,
-	"./my": 301,
-	"./my.js": 301,
-	"./nb": 302,
-	"./nb.js": 302,
-	"./ne": 303,
-	"./ne.js": 303,
-	"./nl": 304,
-	"./nl-be": 305,
-	"./nl-be.js": 305,
-	"./nl.js": 304,
-	"./nn": 306,
-	"./nn.js": 306,
-	"./oc-lnc": 307,
-	"./oc-lnc.js": 307,
-	"./pa-in": 308,
-	"./pa-in.js": 308,
-	"./pl": 309,
-	"./pl.js": 309,
-	"./pt": 310,
-	"./pt-br": 311,
-	"./pt-br.js": 311,
-	"./pt.js": 310,
-	"./ro": 312,
-	"./ro.js": 312,
-	"./ru": 313,
-	"./ru.js": 313,
-	"./sd": 314,
-	"./sd.js": 314,
-	"./se": 315,
-	"./se.js": 315,
-	"./si": 316,
-	"./si.js": 316,
-	"./sk": 317,
-	"./sk.js": 317,
-	"./sl": 318,
-	"./sl.js": 318,
-	"./sq": 319,
-	"./sq.js": 319,
-	"./sr": 320,
-	"./sr-cyrl": 321,
-	"./sr-cyrl.js": 321,
-	"./sr.js": 320,
-	"./ss": 322,
-	"./ss.js": 322,
-	"./sv": 323,
-	"./sv.js": 323,
-	"./sw": 324,
-	"./sw.js": 324,
-	"./ta": 325,
-	"./ta.js": 325,
-	"./te": 326,
-	"./te.js": 326,
-	"./tet": 327,
-	"./tet.js": 327,
-	"./tg": 328,
-	"./tg.js": 328,
-	"./th": 329,
-	"./th.js": 329,
-	"./tl-ph": 330,
-	"./tl-ph.js": 330,
-	"./tlh": 331,
-	"./tlh.js": 331,
-	"./tr": 332,
-	"./tr.js": 332,
-	"./tzl": 333,
-	"./tzl.js": 333,
-	"./tzm": 334,
-	"./tzm-latn": 335,
-	"./tzm-latn.js": 335,
-	"./tzm.js": 334,
-	"./ug-cn": 336,
-	"./ug-cn.js": 336,
-	"./uk": 337,
-	"./uk.js": 337,
-	"./ur": 338,
-	"./ur.js": 338,
-	"./uz": 339,
-	"./uz-latn": 340,
-	"./uz-latn.js": 340,
-	"./uz.js": 339,
-	"./vi": 341,
-	"./vi.js": 341,
-	"./x-pseudo": 342,
-	"./x-pseudo.js": 342,
-	"./yo": 343,
-	"./yo.js": 343,
-	"./zh-cn": 344,
-	"./zh-cn.js": 344,
-	"./zh-hk": 345,
-	"./zh-hk.js": 345,
-	"./zh-mo": 346,
-	"./zh-mo.js": 346,
-	"./zh-tw": 347,
-	"./zh-tw.js": 347
+	"./af": 219,
+	"./af.js": 219,
+	"./ar": 220,
+	"./ar-dz": 221,
+	"./ar-dz.js": 221,
+	"./ar-kw": 222,
+	"./ar-kw.js": 222,
+	"./ar-ly": 223,
+	"./ar-ly.js": 223,
+	"./ar-ma": 224,
+	"./ar-ma.js": 224,
+	"./ar-sa": 225,
+	"./ar-sa.js": 225,
+	"./ar-tn": 226,
+	"./ar-tn.js": 226,
+	"./ar.js": 220,
+	"./az": 227,
+	"./az.js": 227,
+	"./be": 228,
+	"./be.js": 228,
+	"./bg": 229,
+	"./bg.js": 229,
+	"./bm": 230,
+	"./bm.js": 230,
+	"./bn": 231,
+	"./bn.js": 231,
+	"./bo": 232,
+	"./bo.js": 232,
+	"./br": 233,
+	"./br.js": 233,
+	"./bs": 234,
+	"./bs.js": 234,
+	"./ca": 235,
+	"./ca.js": 235,
+	"./cs": 236,
+	"./cs.js": 236,
+	"./cv": 237,
+	"./cv.js": 237,
+	"./cy": 238,
+	"./cy.js": 238,
+	"./da": 239,
+	"./da.js": 239,
+	"./de": 240,
+	"./de-at": 241,
+	"./de-at.js": 241,
+	"./de-ch": 242,
+	"./de-ch.js": 242,
+	"./de.js": 240,
+	"./dv": 243,
+	"./dv.js": 243,
+	"./el": 244,
+	"./el.js": 244,
+	"./en-au": 245,
+	"./en-au.js": 245,
+	"./en-ca": 246,
+	"./en-ca.js": 246,
+	"./en-gb": 247,
+	"./en-gb.js": 247,
+	"./en-ie": 248,
+	"./en-ie.js": 248,
+	"./en-il": 249,
+	"./en-il.js": 249,
+	"./en-in": 250,
+	"./en-in.js": 250,
+	"./en-nz": 251,
+	"./en-nz.js": 251,
+	"./en-sg": 252,
+	"./en-sg.js": 252,
+	"./eo": 253,
+	"./eo.js": 253,
+	"./es": 254,
+	"./es-do": 255,
+	"./es-do.js": 255,
+	"./es-us": 256,
+	"./es-us.js": 256,
+	"./es.js": 254,
+	"./et": 257,
+	"./et.js": 257,
+	"./eu": 258,
+	"./eu.js": 258,
+	"./fa": 259,
+	"./fa.js": 259,
+	"./fi": 260,
+	"./fi.js": 260,
+	"./fil": 261,
+	"./fil.js": 261,
+	"./fo": 262,
+	"./fo.js": 262,
+	"./fr": 263,
+	"./fr-ca": 264,
+	"./fr-ca.js": 264,
+	"./fr-ch": 265,
+	"./fr-ch.js": 265,
+	"./fr.js": 263,
+	"./fy": 266,
+	"./fy.js": 266,
+	"./ga": 267,
+	"./ga.js": 267,
+	"./gd": 268,
+	"./gd.js": 268,
+	"./gl": 269,
+	"./gl.js": 269,
+	"./gom-deva": 270,
+	"./gom-deva.js": 270,
+	"./gom-latn": 271,
+	"./gom-latn.js": 271,
+	"./gu": 272,
+	"./gu.js": 272,
+	"./he": 273,
+	"./he.js": 273,
+	"./hi": 274,
+	"./hi.js": 274,
+	"./hr": 275,
+	"./hr.js": 275,
+	"./hu": 276,
+	"./hu.js": 276,
+	"./hy-am": 277,
+	"./hy-am.js": 277,
+	"./id": 278,
+	"./id.js": 278,
+	"./is": 279,
+	"./is.js": 279,
+	"./it": 280,
+	"./it-ch": 281,
+	"./it-ch.js": 281,
+	"./it.js": 280,
+	"./ja": 282,
+	"./ja.js": 282,
+	"./jv": 283,
+	"./jv.js": 283,
+	"./ka": 284,
+	"./ka.js": 284,
+	"./kk": 285,
+	"./kk.js": 285,
+	"./km": 286,
+	"./km.js": 286,
+	"./kn": 287,
+	"./kn.js": 287,
+	"./ko": 288,
+	"./ko.js": 288,
+	"./ku": 289,
+	"./ku.js": 289,
+	"./ky": 290,
+	"./ky.js": 290,
+	"./lb": 291,
+	"./lb.js": 291,
+	"./lo": 292,
+	"./lo.js": 292,
+	"./lt": 293,
+	"./lt.js": 293,
+	"./lv": 294,
+	"./lv.js": 294,
+	"./me": 295,
+	"./me.js": 295,
+	"./mi": 296,
+	"./mi.js": 296,
+	"./mk": 297,
+	"./mk.js": 297,
+	"./ml": 298,
+	"./ml.js": 298,
+	"./mn": 299,
+	"./mn.js": 299,
+	"./mr": 300,
+	"./mr.js": 300,
+	"./ms": 301,
+	"./ms-my": 302,
+	"./ms-my.js": 302,
+	"./ms.js": 301,
+	"./mt": 303,
+	"./mt.js": 303,
+	"./my": 304,
+	"./my.js": 304,
+	"./nb": 305,
+	"./nb.js": 305,
+	"./ne": 306,
+	"./ne.js": 306,
+	"./nl": 307,
+	"./nl-be": 308,
+	"./nl-be.js": 308,
+	"./nl.js": 307,
+	"./nn": 309,
+	"./nn.js": 309,
+	"./oc-lnc": 310,
+	"./oc-lnc.js": 310,
+	"./pa-in": 311,
+	"./pa-in.js": 311,
+	"./pl": 312,
+	"./pl.js": 312,
+	"./pt": 313,
+	"./pt-br": 314,
+	"./pt-br.js": 314,
+	"./pt.js": 313,
+	"./ro": 315,
+	"./ro.js": 315,
+	"./ru": 316,
+	"./ru.js": 316,
+	"./sd": 317,
+	"./sd.js": 317,
+	"./se": 318,
+	"./se.js": 318,
+	"./si": 319,
+	"./si.js": 319,
+	"./sk": 320,
+	"./sk.js": 320,
+	"./sl": 321,
+	"./sl.js": 321,
+	"./sq": 322,
+	"./sq.js": 322,
+	"./sr": 323,
+	"./sr-cyrl": 324,
+	"./sr-cyrl.js": 324,
+	"./sr.js": 323,
+	"./ss": 325,
+	"./ss.js": 325,
+	"./sv": 326,
+	"./sv.js": 326,
+	"./sw": 327,
+	"./sw.js": 327,
+	"./ta": 328,
+	"./ta.js": 328,
+	"./te": 329,
+	"./te.js": 329,
+	"./tet": 330,
+	"./tet.js": 330,
+	"./tg": 331,
+	"./tg.js": 331,
+	"./th": 332,
+	"./th.js": 332,
+	"./tl-ph": 333,
+	"./tl-ph.js": 333,
+	"./tlh": 334,
+	"./tlh.js": 334,
+	"./tr": 335,
+	"./tr.js": 335,
+	"./tzl": 336,
+	"./tzl.js": 336,
+	"./tzm": 337,
+	"./tzm-latn": 338,
+	"./tzm-latn.js": 338,
+	"./tzm.js": 337,
+	"./ug-cn": 339,
+	"./ug-cn.js": 339,
+	"./uk": 340,
+	"./uk.js": 340,
+	"./ur": 341,
+	"./ur.js": 341,
+	"./uz": 342,
+	"./uz-latn": 343,
+	"./uz-latn.js": 343,
+	"./uz.js": 342,
+	"./vi": 344,
+	"./vi.js": 344,
+	"./x-pseudo": 345,
+	"./x-pseudo.js": 345,
+	"./yo": 346,
+	"./yo.js": 346,
+	"./zh-cn": 347,
+	"./zh-cn.js": 347,
+	"./zh-hk": 348,
+	"./zh-hk.js": 348,
+	"./zh-mo": 349,
+	"./zh-mo.js": 349,
+	"./zh-tw": 350,
+	"./zh-tw.js": 350
 };
 function webpackContext(req) {
 	return __webpack_require__(webpackContextResolve(req));
@@ -4112,11 +4903,11 @@ webpackContext.keys = function webpackContextKeys() {
 };
 webpackContext.resolve = webpackContextResolve;
 module.exports = webpackContext;
-webpackContext.id = 451;
+webpackContext.id = 453;
 
 /***/ }),
 
-/***/ 452:
+/***/ 454:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -4129,10 +4920,10 @@ webpackContext.id = 451;
 /* unused harmony export priceText */
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__pages_comments_comments__ = __webpack_require__(359);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__pages_comments_comments__ = __webpack_require__(362);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__providers_utils__ = __webpack_require__(16);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
@@ -4189,9 +4980,10 @@ var __generator = (this && this.__generator) || function (thisArg, body) {
 var AvatarComponent = /** @class */ (function () {
     function AvatarComponent() {
         this.size = 40;
+        this.broken = '';
     }
     Object.defineProperty(AvatarComponent.prototype, "ini", {
-        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["f" /* initials */])(this.name); },
+        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["h" /* initials */])(this.name); },
         enumerable: true,
         configurable: true
     });
@@ -4210,7 +5002,7 @@ var AvatarComponent = /** @class */ (function () {
     AvatarComponent = __decorate([
         Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({
             selector: 'pa-avatar',
-            template: "<div class=\"pa-avatar\" [style.width.px]=\"size\" [style.height.px]=\"size\" [style.font-size.px]=\"size * 0.38\">\n      <img *ngIf=\"photo\" [src]=\"photo\"><span *ngIf=\"!photo\">{{ ini }}</span></div>"
+            template: "<div class=\"pa-avatar\" [style.width.px]=\"size\" [style.height.px]=\"size\" [style.font-size.px]=\"size * 0.38\">\n      <img *ngIf=\"photo && photo !== broken\" [src]=\"photo\" (error)=\"broken = photo\"><span *ngIf=\"!photo || photo === broken\">{{ ini }}</span></div>"
         })
     ], AvatarComponent);
     return AvatarComponent;
@@ -4222,7 +5014,7 @@ var SportCoverComponent = /** @class */ (function () {
         this.height = 120;
     }
     Object.defineProperty(SportCoverComponent.prototype, "info", {
-        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["j" /* sportInfo */])(this.sport); },
+        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["l" /* sportInfo */])(this.sport); },
         enumerable: true,
         configurable: true
     });
@@ -4249,12 +5041,17 @@ var GameCardComponent = /** @class */ (function () {
         this.open = new __WEBPACK_IMPORTED_MODULE_0__angular_core__["v" /* EventEmitter */]();
     }
     Object.defineProperty(GameCardComponent.prototype, "when", {
-        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["e" /* gameWhen */])(this.game.startAt); },
+        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["g" /* gameWhen */])(this.game.startAt); },
+        enumerable: true,
+        configurable: true
+    });
+    Object.defineProperty(GameCardComponent.prototype, "ended", {
+        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["e" /* gameEnded */])(this.game); },
         enumerable: true,
         configurable: true
     });
     Object.defineProperty(GameCardComponent.prototype, "left", {
-        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["k" /* spotsLeft */])(this.game); },
+        get: function () { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["m" /* spotsLeft */])(this.game); },
         enumerable: true,
         configurable: true
     });
@@ -4285,7 +5082,7 @@ var GameCardComponent = /** @class */ (function () {
     GameCardComponent = __decorate([
         Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({
             selector: 'game-card',
-            template: "\n  <div class=\"game-card\" (click)=\"open.emit(game)\" tappable>\n    <sport-cover [sport]=\"game.sport\" [height]=\"92\" class=\"gc-thumb\"></sport-cover>\n    <div class=\"gc-body\">\n      <div class=\"gc-top\">\n        <span class=\"gc-sport\">{{ game.sport | uppercase }}</span>\n        <span class=\"gc-meta\" *ngIf=\"status\">{{ status }}</span>\n        <span class=\"gc-meta\" *ngIf=\"!status && distance\">{{ distance }} km</span>\n      </div>\n      <div class=\"gc-title\">{{ game.title }}</div>\n      <div class=\"gc-when\"><ion-icon name=\"time\"></ion-icon> {{ when }} \u00B7 {{ game.area }}</div>\n      <div class=\"gc-bar\">\n        <div class=\"progress\"><div [style.width.%]=\"pct\"></div></div>\n        <span class=\"gc-left\">{{ left > 0 ? left + ' left' : 'Full' }}</span>\n      </div>\n    </div>\n  </div>"
+            template: "\n  <div class=\"game-card\" [class.ended]=\"ended\" (click)=\"open.emit(game)\" tappable>\n    <sport-cover [sport]=\"game.sport\" [height]=\"92\" class=\"gc-thumb\"></sport-cover>\n    <div class=\"gc-body\">\n      <div class=\"gc-top\">\n        <span class=\"gc-sport\">{{ game.sport | uppercase }}</span>\n        <span class=\"gc-meta finished\" *ngIf=\"ended\">Finished</span>\n        <span class=\"gc-meta\" *ngIf=\"!ended && status\">{{ status }}</span>\n        <span class=\"gc-meta\" *ngIf=\"!ended && !status && distance\">{{ distance }} km</span>\n      </div>\n      <div class=\"gc-title\">{{ game.title }}</div>\n      <div class=\"gc-when\"><ion-icon name=\"time\"></ion-icon> {{ when }} \u00B7 {{ game.area }}</div>\n      <div class=\"gc-bar\" *ngIf=\"!ended\">\n        <div class=\"progress\"><div [style.width.%]=\"pct\"></div></div>\n        <span class=\"gc-left\">{{ left > 0 ? left + ' left' : 'Full' }}</span>\n      </div>\n    </div>\n  </div>"
         }),
         __metadata("design:paramtypes", [__WEBPACK_IMPORTED_MODULE_2__providers_auth__["a" /* AuthProvider */]])
     ], GameCardComponent);
@@ -4309,7 +5106,7 @@ var PostCardComponent = /** @class */ (function () {
         configurable: true
     });
     Object.defineProperty(PostCardComponent.prototype, "ago", {
-        get: function () { return this.post.createdAt ? Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["l" /* timeAgo */])(this.post.createdAt) : 'now'; },
+        get: function () { return this.post.createdAt ? Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["n" /* timeAgo */])(this.post.createdAt) : 'now'; },
         enumerable: true,
         configurable: true
     });
@@ -4376,6 +5173,8 @@ var ProfileCardComponent = /** @class */ (function () {
         this.gamesCount = 0;
         this.editable = false;
         this.avatarTap = new __WEBPACK_IMPORTED_MODULE_0__angular_core__["v" /* EventEmitter */]();
+        this.followersTap = new __WEBPACK_IMPORTED_MODULE_0__angular_core__["v" /* EventEmitter */]();
+        this.followingTap = new __WEBPACK_IMPORTED_MODULE_0__angular_core__["v" /* EventEmitter */]();
     }
     Object.defineProperty(ProfileCardComponent.prototype, "reliability", {
         get: function () {
@@ -4384,7 +5183,7 @@ var ProfileCardComponent = /** @class */ (function () {
         enumerable: true,
         configurable: true
     });
-    ProfileCardComponent.prototype.emoji = function (s) { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["j" /* sportInfo */])(s).emoji; };
+    ProfileCardComponent.prototype.emoji = function (s) { return Object(__WEBPACK_IMPORTED_MODULE_6__providers_utils__["l" /* sportInfo */])(s).emoji; };
     __decorate([
         Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["D" /* Input */])(),
         __metadata("design:type", Object)
@@ -4401,10 +5200,18 @@ var ProfileCardComponent = /** @class */ (function () {
         Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["O" /* Output */])(),
         __metadata("design:type", Object)
     ], ProfileCardComponent.prototype, "avatarTap", void 0);
+    __decorate([
+        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["O" /* Output */])(),
+        __metadata("design:type", Object)
+    ], ProfileCardComponent.prototype, "followersTap", void 0);
+    __decorate([
+        Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["O" /* Output */])(),
+        __metadata("design:type", Object)
+    ], ProfileCardComponent.prototype, "followingTap", void 0);
     ProfileCardComponent = __decorate([
         Object(__WEBPACK_IMPORTED_MODULE_0__angular_core__["m" /* Component */])({
             selector: 'profile-card',
-            template: "\n  <div class=\"profile-card\" *ngIf=\"user\">\n    <div class=\"pf-top\">\n      <div class=\"pf-avatar\" (click)=\"avatarTap.emit()\">\n        <pa-avatar [name]=\"user.name\" [photo]=\"user.photoURL\" [size]=\"84\"></pa-avatar>\n        <span class=\"pf-cam\" *ngIf=\"editable\"><ion-icon name=\"camera\"></ion-icon></span>\n      </div>\n      <div class=\"pf-id\">\n        <h2>{{ user.name }}</h2>\n        <div class=\"pf-handle\">@{{ user.handle }}</div>\n        <div class=\"pf-area\"><ion-icon name=\"pin\"></ion-icon> {{ user.area }}, Bahrain</div>\n        <span class=\"pf-level\">{{ user.level }}</span>\n      </div>\n    </div>\n    <p class=\"pf-bio\" *ngIf=\"user.bio\">{{ user.bio }}</p>\n    <div class=\"pf-row\">\n      <div class=\"pf-follow\"><b>{{ user.followersCount || 0 }}</b><span>Followers</span></div>\n      <div class=\"pf-follow\"><b>{{ (user.followingIds || []).length }}</b><span>Following</span></div>\n      <div class=\"pf-actions\"><ng-content></ng-content></div>\n    </div>\n    <div class=\"stat-row\">\n      <div class=\"stat\"><ion-icon name=\"trophy\"></ion-icon><b>{{ gamesCount }}</b><span>Games</span></div>\n      <div class=\"stat\"><ion-icon name=\"star\"></ion-icon><b>{{ user.rating ? user.rating.toFixed(1) : '\u2014' }}</b><span>Rating</span></div>\n      <div class=\"stat\"><ion-icon name=\"checkmark-circle\"></ion-icon><b>{{ reliability === null ? '\u2014' : reliability + '%' }}</b><span>Reliable</span></div>\n    </div>\n  </div>\n  <div class=\"reliab-card\" *ngIf=\"user\">\n    <svg viewBox=\"0 0 36 36\" class=\"ring\">\n      <circle cx=\"18\" cy=\"18\" r=\"15.9\" class=\"ring-bg\"></circle>\n      <circle cx=\"18\" cy=\"18\" r=\"15.9\" class=\"ring-fg\" [attr.stroke-dasharray]=\"(reliability || 0) + ' 100'\"></circle>\n    </svg>\n    <div>\n      <b>Attendance reliability</b>\n      <p *ngIf=\"user.gamesPlayed\">Showed up to {{ user.gamesAttended }} of {{ user.gamesPlayed }} games.</p>\n      <p *ngIf=\"!user.gamesPlayed\">New player \u2014 play a few games to build your score.</p>\n    </div>\n  </div>\n  <div class=\"sec-head\"><h3>Favorite sports</h3></div>\n  <div class=\"chip-row wrap\">\n    <span class=\"pa-chip static\" *ngFor=\"let s of (user?.sports || [])\">{{ emoji(s) }} {{ s }}</span>\n  </div>"
+            template: "\n  <div class=\"profile-card\" *ngIf=\"user\">\n    <div class=\"pf-top\">\n      <div class=\"pf-avatar\" (click)=\"avatarTap.emit()\">\n        <pa-avatar [name]=\"user.name\" [photo]=\"user.photoURL\" [size]=\"84\"></pa-avatar>\n        <span class=\"pf-cam\" *ngIf=\"editable\"><ion-icon name=\"camera\"></ion-icon></span>\n      </div>\n      <div class=\"pf-id\">\n        <h2>{{ user.name }}</h2>\n        <div class=\"pf-handle\">@{{ user.handle }}</div>\n        <div class=\"pf-area\"><ion-icon name=\"pin\"></ion-icon> {{ user.area }}, Bahrain</div>\n        <span class=\"pf-level\">{{ user.level }}</span>\n      </div>\n    </div>\n    <p class=\"pf-bio\" *ngIf=\"user.bio\">{{ user.bio }}</p>\n    <div class=\"pf-row\">\n      <div class=\"pf-follow\" (click)=\"followersTap.emit()\" tappable><b>{{ user.followersCount || 0 }}</b><span>Followers</span></div>\n      <div class=\"pf-follow\" (click)=\"followingTap.emit()\" tappable><b>{{ (user.followingIds || []).length }}</b><span>Following</span></div>\n      <div class=\"pf-actions\"><ng-content></ng-content></div>\n    </div>\n    <div class=\"stat-row\">\n      <div class=\"stat\"><ion-icon name=\"trophy\"></ion-icon><b>{{ gamesCount }}</b><span>Games</span></div>\n      <div class=\"stat\"><ion-icon name=\"star\"></ion-icon><b>{{ user.rating ? user.rating.toFixed(1) : '\u2014' }}</b><span>Rating</span></div>\n      <div class=\"stat\"><ion-icon name=\"checkmark-circle\"></ion-icon><b>{{ reliability === null ? '\u2014' : reliability + '%' }}</b><span>Reliable</span></div>\n    </div>\n  </div>\n  <div class=\"reliab-card\" *ngIf=\"user\">\n    <svg viewBox=\"0 0 36 36\" class=\"ring\">\n      <circle cx=\"18\" cy=\"18\" r=\"15.9\" class=\"ring-bg\"></circle>\n      <circle cx=\"18\" cy=\"18\" r=\"15.9\" class=\"ring-fg\" [attr.stroke-dasharray]=\"(reliability || 0) + ' 100'\"></circle>\n    </svg>\n    <div>\n      <b>Attendance reliability</b>\n      <p *ngIf=\"user.gamesPlayed\">Showed up to {{ user.gamesAttended }} of {{ user.gamesPlayed }} games.</p>\n      <p *ngIf=\"!user.gamesPlayed\">New player \u2014 play a few games to build your score.</p>\n    </div>\n  </div>\n  <div class=\"sec-head\"><h3>Favorite sports</h3></div>\n  <div class=\"chip-row wrap\">\n    <span class=\"pa-chip static\" *ngFor=\"let s of (user?.sports || [])\">{{ emoji(s) }} {{ s }}</span>\n  </div>"
         })
     ], ProfileCardComponent);
     return ProfileCardComponent;
@@ -4436,12 +5243,12 @@ var EmptyStateComponent = /** @class */ (function () {
     return EmptyStateComponent;
 }());
 
-var priceText = __WEBPACK_IMPORTED_MODULE_6__providers_utils__["g" /* priceLabel */];
+var priceText = __WEBPACK_IMPORTED_MODULE_6__providers_utils__["i" /* priceLabel */];
 //# sourceMappingURL=components.js.map
 
 /***/ }),
 
-/***/ 61:
+/***/ 62:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
@@ -4450,12 +5257,12 @@ var priceText = __WEBPACK_IMPORTED_MODULE_6__providers_utils__["g" /* priceLabel
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_2_moment__ = __webpack_require__(1);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_2_moment___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_2_moment__);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__providers_ui__ = __webpack_require__(10);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_6__models_models__ = __webpack_require__(34);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__game_details_game_details__ = __webpack_require__(25);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8_firebase_app__ = __webpack_require__(112);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7__game_details_game_details__ = __webpack_require__(23);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8_firebase_app__ = __webpack_require__(60);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_8_firebase_app___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_8_firebase_app__);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
@@ -4646,16 +5453,16 @@ var CreateGamePage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 62:
+/***/ 63:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return CreatePostPage; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_ionic_angular__ = __webpack_require__(7);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(9);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2__providers_auth__ = __webpack_require__(8);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3__providers_data__ = __webpack_require__(14);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(11);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4__providers_ui__ = __webpack_require__(10);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_5__providers_utils__ = __webpack_require__(16);
 var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
     var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
@@ -4733,7 +5540,7 @@ var CreatePostPage = /** @class */ (function () {
         }, function () { }));
     }
     CreatePostPage.prototype.ngOnDestroy = function () { this.subs.forEach(function (s) { return s.unsubscribe(); }); };
-    CreatePostPage.prototype.label = function (g) { return g.title + ' · ' + Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["e" /* gameWhen */])(g.startAt); };
+    CreatePostPage.prototype.label = function (g) { return g.title + ' · ' + Object(__WEBPACK_IMPORTED_MODULE_5__providers_utils__["g" /* gameWhen */])(g.startAt); };
     CreatePostPage.prototype.pick = function (ev) {
         var _this = this;
         var f = ev.target.files && ev.target.files[0];
@@ -4805,27 +5612,27 @@ var CreatePostPage = /** @class */ (function () {
 
 /***/ }),
 
-/***/ 9:
+/***/ 8:
 /***/ (function(module, __webpack_exports__, __webpack_require__) {
 
 "use strict";
 /* harmony export (binding) */ __webpack_require__.d(__webpack_exports__, "a", function() { return AuthProvider; });
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_0__angular_core__ = __webpack_require__(0);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_rxjs_BehaviorSubject__ = __webpack_require__(434);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_rxjs_BehaviorSubject__ = __webpack_require__(437);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_1_rxjs_BehaviorSubject___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_1_rxjs_BehaviorSubject__);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2_rxjs_add_operator_filter__ = __webpack_require__(435);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_2_rxjs_add_operator_filter__ = __webpack_require__(438);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_2_rxjs_add_operator_filter___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_2_rxjs_add_operator_filter__);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3_rxjs_add_operator_first__ = __webpack_require__(438);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_3_rxjs_add_operator_first__ = __webpack_require__(441);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_3_rxjs_add_operator_first___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_3_rxjs_add_operator_first__);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4_rxjs_add_operator_map__ = __webpack_require__(442);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_4_rxjs_add_operator_map__ = __webpack_require__(445);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_4_rxjs_add_operator_map___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_4_rxjs_add_operator_map__);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5_firebase_app__ = __webpack_require__(112);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_5_firebase_app__ = __webpack_require__(60);
 /* harmony import */ var __WEBPACK_IMPORTED_MODULE_5_firebase_app___default = __webpack_require__.n(__WEBPACK_IMPORTED_MODULE_5_firebase_app__);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6_firebase_auth__ = __webpack_require__(443);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7_firebase_firestore__ = __webpack_require__(214);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8_firebase_storage__ = __webpack_require__(215);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_9__app_firebase_config__ = __webpack_require__(449);
-/* harmony import */ var __WEBPACK_IMPORTED_MODULE_10__utils__ = __webpack_require__(16);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_6_firebase_auth__ = __webpack_require__(446);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_7_firebase_firestore__ = __webpack_require__(115);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_8_firebase_storage__ = __webpack_require__(217);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_9__app_firebase_config__ = __webpack_require__(218);
+/* harmony import */ var __WEBPACK_IMPORTED_MODULE_10__handles__ = __webpack_require__(116);
 var __assign = (this && this.__assign) || function () {
     __assign = Object.assign || function(t) {
         for (var s, i = 1, n = arguments.length; i < n; i++) {
@@ -4899,13 +5706,14 @@ var AuthProvider = /** @class */ (function () {
         this.user$ = new __WEBPACK_IMPORTED_MODULE_1_rxjs_BehaviorSubject__["BehaviorSubject"](undefined);
         this.profile = null;
         this.profile$ = new __WEBPACK_IMPORTED_MODULE_1_rxjs_BehaviorSubject__["BehaviorSubject"](null);
+        this.reservedFor = '';
         this.registering = false;
         if (!__WEBPACK_IMPORTED_MODULE_5_firebase_app___default.a.apps.length) {
             // Dev only: open http://localhost:8100/?emu=1 to talk to the local Firebase emulators
             // (firebase emulators:start --only auth,firestore --project demo-playat).
             // Never used unless the query param is present.
             var emu = typeof location !== 'undefined' && /[?&]emu=1/.test(location.search);
-            __WEBPACK_IMPORTED_MODULE_5_firebase_app___default.a.initializeApp(emu ? __assign({}, __WEBPACK_IMPORTED_MODULE_9__app_firebase_config__["a" /* FIREBASE_CONFIG */], { projectId: 'demo-playat', apiKey: 'demo-key' }) : __WEBPACK_IMPORTED_MODULE_9__app_firebase_config__["a" /* FIREBASE_CONFIG */]);
+            __WEBPACK_IMPORTED_MODULE_5_firebase_app___default.a.initializeApp(emu ? __assign({}, __WEBPACK_IMPORTED_MODULE_9__app_firebase_config__["b" /* FIREBASE_CONFIG */], { projectId: 'demo-playat', apiKey: 'demo-key' }) : __WEBPACK_IMPORTED_MODULE_9__app_firebase_config__["b" /* FIREBASE_CONFIG */]);
             if (emu) {
                 __WEBPACK_IMPORTED_MODULE_5_firebase_app___default.a.auth().useEmulator('http://localhost:9099');
                 __WEBPACK_IMPORTED_MODULE_5_firebase_app___default.a.firestore().settings({ host: 'localhost:8080', ssl: false });
@@ -4926,8 +5734,8 @@ var AuthProvider = /** @class */ (function () {
                         }
                         // account without a profile document (e.g. created in the console): create a default one
                         var name_1 = user.displayName || (user.email || 'Player').split('@')[0];
-                        __WEBPACK_IMPORTED_MODULE_5_firebase_app___default.a.firestore().collection('users').doc(user.uid).set({
-                            uid: user.uid, name: name_1, handle: Object(__WEBPACK_IMPORTED_MODULE_10__utils__["i" /* slugHandle */])(name_1) + '.' + user.uid.substr(0, 3).toLowerCase(),
+                        Object(__WEBPACK_IMPORTED_MODULE_10__handles__["b" /* createProfile */])(user.uid, {
+                            uid: user.uid, name: name_1,
                             email: user.email || '', bio: '', area: 'Manama', level: 'Intermediate', sports: ['Football'],
                             photoURL: user.photoURL || '', followingIds: [], followersCount: 0, gamesPlayed: 0,
                             gamesAttended: 0, rating: 0, createdAt: __WEBPACK_IMPORTED_MODULE_5_firebase_app___default.a.firestore.FieldValue.serverTimestamp()
@@ -4936,6 +5744,10 @@ var AuthProvider = /** @class */ (function () {
                     }
                     _this.profile = __assign({ uid: snap.id }, snap.data());
                     _this.profile$.next(_this.profile);
+                    if (_this.reservedFor !== snap.id && !_this.registering) {
+                        _this.reservedFor = snap.id;
+                        Object(__WEBPACK_IMPORTED_MODULE_10__handles__["d" /* reserveExistingHandle */])(snap.id, _this.profile.handle).catch(function () { });
+                    }
                 }, function () { });
             }
             else {
@@ -4994,7 +5806,7 @@ var AuthProvider = /** @class */ (function () {
                         profile = {
                             uid: user.uid,
                             name: data.name.trim(),
-                            handle: Object(__WEBPACK_IMPORTED_MODULE_10__utils__["i" /* slugHandle */])(data.name) + '.' + user.uid.substr(0, 3).toLowerCase(),
+                            handle: '',
                             email: user.email,
                             bio: '',
                             area: data.area,
@@ -5008,7 +5820,7 @@ var AuthProvider = /** @class */ (function () {
                             rating: 0,
                             createdAt: __WEBPACK_IMPORTED_MODULE_5_firebase_app___default.a.firestore.FieldValue.serverTimestamp()
                         };
-                        return [4 /*yield*/, __WEBPACK_IMPORTED_MODULE_5_firebase_app___default.a.firestore().collection('users').doc(user.uid).set(profile)];
+                        return [4 /*yield*/, Object(__WEBPACK_IMPORTED_MODULE_10__handles__["b" /* createProfile */])(user.uid, profile)];
                     case 3:
                         _a.sent();
                         return [2 /*return*/, user];
@@ -5072,5 +5884,5 @@ var AuthProvider = /** @class */ (function () {
 
 /***/ })
 
-},[360]);
+},[363]);
 //# sourceMappingURL=main.js.map

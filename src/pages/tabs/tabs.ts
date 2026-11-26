@@ -7,6 +7,8 @@ import { ProfilePage } from '../profile/profile';
 import { CreateGamePage } from '../create-game/create-game';
 import { CreatePostPage } from '../create-post/create-post';
 import { CreateCommunityPage } from '../create-community/create-community';
+import { GameDetailsPage } from '../game-details/game-details';
+import { UiProvider } from '../../providers/ui';
 
 @Component({ selector: 'page-tabs', templateUrl: 'tabs.html' })
 export class TabsPage {
@@ -17,7 +19,12 @@ export class TabsPage {
   profile = ProfilePage;
   private lastIndex = 0;
 
-  constructor(private actionSheetCtrl: ActionSheetController, private app: App) { }
+  constructor(private actionSheetCtrl: ActionSheetController, private app: App, private ui: UiProvider) { }
+
+  ionViewDidEnter() {
+    const id = this.ui.takePendingGame();
+    if (id) { setTimeout(() => this.app.getRootNavs()[0].push(GameDetailsPage, { id }), 0); }
+  }
 
   onChange(tab: any) {
     if (tab && tab.index !== 2) { this.lastIndex = tab.index; }

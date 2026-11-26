@@ -29140,3 +29140,47 @@ ion-searchbar.inline-search .searchbar-input {
 .floating-tabs .tabbar .tab-button .tab-button-text {
   font-size: 11px;
 }
+
+.game-card.ended .sport-cover {
+  -webkit-filter: grayscale(1);
+  filter: grayscale(1);
+  opacity: .7;
+}
+
+.game-card .gc-meta.finished {
+  background: #e3e7dc;
+  color: #25322a;
+  border-radius: 10px;
+  padding: 2px 8px;
+  font-weight: 800;
+}
+
+.finished-banner {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  -ms-flex-align: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: #25322a;
+  color: #fff;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.pa-hint {
+  font-size: 12px;
+  font-weight: 600;
+  color: #7d877b;
+  margin: 6px 4px 0;
+}
+
+.pa-hint.ok {
+  color: #3b5b45;
+}

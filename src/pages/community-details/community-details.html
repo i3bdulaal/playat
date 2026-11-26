@@ -14,7 +14,7 @@
       <div class="d-meta"><ion-icon name="pin"></ion-icon> {{ community.area }} · {{ (community.memberIds || []).length }} {{ (community.memberIds || []).length === 1 ? 'member' : 'members' }}<span *ngIf="community.schedule"> · {{ community.schedule }}</span></div>
       <p class="d-desc">{{ community.description }}</p>
 
-      <button ion-button block round class="btn-primary" [class.btn-soft]="isMember || isPending" (click)="toggle()" [disabled]="busy">
+      <button ion-button block round class="btn-primary" *ngIf="!isOwner" [class.btn-soft]="isMember || isPending" (click)="toggle()" [disabled]="busy">
         <ion-spinner name="crescent" *ngIf="busy"></ion-spinner><span *ngIf="!busy">{{ btnText }}</span>
       </button>
 
@@ -62,6 +62,9 @@
         </div>
       </ng-container>
     </div>
+    <button ion-button block clear color="danger" *ngIf="isOwner" (click)="remove()" [disabled]="busy">
+      <ion-spinner name="crescent" *ngIf="busy"></ion-spinner><span *ngIf="!busy"><ion-icon name="trash"></ion-icon>&nbsp; Delete community</span>
+    </button>
     <div class="nav-clearance"></div>
   </ng-container>
 </ion-content>

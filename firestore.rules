@@ -5,13 +5,35 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isSeed(id) { return id.matches('seed_.*'); }   // demo data helper - remove for production
 
+    // true when usernames/{handle} of the written profile belongs to this user (same batch / transaction counts)
+    function ownsHandle(uid) {
+      return getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.handle)).data.uid == uid;
+    }
+
+    // ---------- usernames (one document per handle keeps handles unique) ----------
+    match /usernames/{handle} {
+      allow read: if signedIn();
+      allow create: if signedIn() && handle.matches('[a-z0-9.]+') &&
+        request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // the community owner may detach a post / game from a community they are deleting
+    function isUnlinkByCommunityOwner() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['communityId', 'communityName']) &&
+        !request.resource.data.keys().hasAny(['communityId', 'communityName']) &&
+        get(/databases/$(database)/documents/communities/$(resource.data.communityId)).data.ownerId == request.auth.uid;
+    }
+
     // ---------- users ----------
     match /users/{uid} {
       allow read: if signedIn();
-      allow create: if signedIn() && (request.auth.uid == uid || isSeed(uid));
-      // owner can edit everything; anyone can only bump followersCount by +/-1 (follow / unfollow)
+      allow create: if signedIn() && ((request.auth.uid == uid && ownsHandle(uid)) || isSeed(uid));
+      // owner can edit everything (a new handle must be reserved by them);
+      // anyone can only bump followersCount by +/-1 (follow / unfollow)
       allow update: if signedIn() && (
-        request.auth.uid == uid ||
+        (request.auth.uid == uid &&
+         (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['handle']) || ownsHandle(uid))) ||
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount']) &&
          math.abs(request.resource.data.followersCount - resource.data.followersCount) == 1)
       );
@@ -31,7 +53,8 @@ service cloud.firestore {
       // host edits anything; other players may only join/leave themselves (playerIds + players)
       allow update: if signedIn() && (
         resource.data.hostId == request.auth.uid ||
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playerIds', 'players'])
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playerIds', 'players']) ||
+        isUnlinkByCommunityOwner()
       );
     }
 
@@ -53,7 +76,8 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.authorId == request.auth.uid;
       allow update: if signedIn() && (
         resource.data.authorId == request.auth.uid ||
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'commentsCount'])
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'commentsCount']) ||
+        isUnlinkByCommunityOwner()
       );
 
       match /comments/{cmid} {

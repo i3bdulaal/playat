@@ -38,11 +38,12 @@ import { NotificationsPage } from '../pages/notifications/notifications';
 import { CommentsPage } from '../pages/comments/comments';
 import { EditProfilePage } from '../pages/edit-profile/edit-profile';
 import { SettingsPage } from '../pages/settings/settings';
+import { FollowListPage } from '../pages/follow-list/follow-list';
 
 const PAGES = [
   LoginPage, RegisterPage, ForgotPasswordPage, TabsPage, HomePage, DiscoverPage, CommunityPage, ProfilePage,
   GameDetailsPage, MyGamesPage, CreateGamePage, CreatePostPage, CreateCommunityPage, CommunityDetailsPage,
-  PlayerProfilePage, NotificationsPage, CommentsPage, EditProfilePage, SettingsPage
+  PlayerProfilePage, NotificationsPage, CommentsPage, EditProfilePage, SettingsPage, FollowListPage
 ];
 
 @NgModule({
