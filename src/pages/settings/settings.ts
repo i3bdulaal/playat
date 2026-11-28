@@ -6,11 +6,36 @@ import { UiProvider } from '../../providers/ui';
 
 @Component({ selector: 'page-settings', templateUrl: 'settings.html' })
 export class SettingsPage {
-  email = '';
-
   constructor(private auth: AuthProvider, private data: DataProvider, private ui: UiProvider,
-    private alertCtrl: AlertController) {
-    this.email = this.auth.profile ? this.auth.profile.email : '';
+    private alertCtrl: AlertController) { }
+
+  get email(): string { return this.auth.profile ? this.auth.profile.email : ''; }
+
+  changeEmail() {
+    this.alertCtrl.create({
+      title: 'Change email',
+      message: 'We will send a confirmation link to the new address.',
+      inputs: [
+        { name: 'email', type: 'email', placeholder: 'New email' },
+        { name: 'password', type: 'password', placeholder: 'Current password' }
+      ],
+      buttons: [
+        { text: 'Cancel', role: 'cancel' },
+        {
+          text: 'Send link', handler: d => {
+            const next = (d.email || '').trim();
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next) || !d.password) { this.ui.toast('Enter a valid new email and your password.', 'error'); return false; }
+            if (next.toLowerCase() === this.email.toLowerCase()) { this.ui.toast('That is already your email.', 'error'); return false; }
+            this.ui.showLoading();
+            this.auth.changeEmail(d.password, next)
+              .then(() => this.ui.toast('Check ' + next + ' and open the link to confirm, then log in with it.', 'success'))
+              .catch(e => this.ui.toast(AuthProvider.message(e), 'error'))
+              .then(() => this.ui.hideLoading());
+            return true;
+          }
+        }
+      ]
+    }).present();
   }
 
   changePassword() {

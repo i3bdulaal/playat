@@ -20,6 +20,7 @@ export class AuthProvider {
   profile$ = new BehaviorSubject<UserProfile | null>(null);
   private unsubProfile: () => void;
   private reservedFor = '';
+  private syncingEmail = false;
 
   constructor() {
     if (!firebase.apps.length) {
@@ -52,6 +53,7 @@ export class AuthProvider {
             }
             this.profile = { uid: snap.id, ...snap.data() } as UserProfile;
             this.profile$.next(this.profile);
+            if (!this.registering) { this.syncEmail(this.profile.email); }
             if (this.reservedFor !== snap.id && !this.registering) {
               this.reservedFor = snap.id;
               reserveExistingHandle(snap.id, this.profile.handle).catch(() => { });
@@ -121,6 +123,30 @@ export class AuthProvider {
     await user.updatePassword(next);
   }
 
+  /** Re-authenticate, then email a confirmation link to the new address. The login email changes only after it is opened. */
+  async changeEmail(password: string, email: string) {
+    const user = firebase.auth().currentUser;
+    const cred = firebase.auth.EmailAuthProvider.credential(user.email, password);
+    await user.reauthenticateWithCredential(cred);
+    await user.verifyBeforeUpdateEmail(email.trim());
+  }
+
+  /** Copy a confirmed email change from Firebase Auth into the profile document. */
+  private async syncEmail(saved: string) {
+    const user = firebase.auth().currentUser;
+    if (this.syncingEmail || !user || !user.email || user.email === saved) { return; }
+    this.syncingEmail = true;
+    try {
+      await user.reload();   // never write a stale cached address
+      const fresh = firebase.auth().currentUser;
+      if (fresh && fresh.email && fresh.email !== saved) {
+        await firebase.firestore().collection('users').doc(fresh.uid).update({ email: fresh.email });
+      }
+    } catch (e) {
+      // offline, or the session expired after the change: retried on the next login
+    } finally { this.syncingEmail = false; }
+  }
+
   /** Human readable message for Firebase auth/firestore error codes. */
   static message(err: any): string {
     const code = (err && err.code) || '';
@@ -134,6 +160,7 @@ export class AuthProvider {
       'auth/weak-password': 'Password is too weak (min 6 characters).',
       'auth/too-many-requests': 'Too many attempts. Try again in a few minutes.',
       'auth/network-request-failed': 'Network error. Check your connection.',
+      'auth/user-token-expired': 'Your session has expired. Please log in again.',
       'auth/requires-recent-login': 'Please log in again and retry.',
       'auth/api-key-not-valid.-please-pass-a-valid-api-key.': 'Firebase is not configured. Set your keys in src/app/firebase.config.ts.',
       'auth/invalid-api-key': 'Firebase is not configured. Set your keys in src/app/firebase.config.ts.',
